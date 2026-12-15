@@ -90,6 +90,28 @@ def run(source=None,reference=None):
                         page.set_viewport_size({'width':width,'height':900})
                         for v in ('menu','pilot','diagnostic','network','history','ko'):
                             nav(v);check(f'No horizontal page overflow {v} {width}px',page.evaluate('document.documentElement.scrollWidth <= innerWidth+1'))
+
+                    # Actual computed colors, not merely CSS declarations.
+                    for width in (1440,390,320):
+                        page.set_viewport_size({'width':width,'height':900})
+                        for v in ('menu','pilot','diagnostic','network','history','ko'):
+                            nav(v)
+                            active=page.locator('.nav button[aria-current="page"]')
+                            expect(active).to_have_count(1)
+                            expect(active).to_have_attribute('data-view',v)
+                            active.hover()
+                            ratios=page.locator('.nav button').evaluate_all("""buttons => {
+                                const rgb = s => s.match(/[\\d.]+/g).slice(0,3).map(Number);
+                                const lum = a => a.map(x=>{x/=255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4}).reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0);
+                                return buttons.flatMap(b=>{const bg=lum(rgb(getComputedStyle(b).backgroundColor));return [...b.querySelectorAll('.navtext,.navicon,small')].filter(e=>getComputedStyle(e).display!=='none').map(e=>{const fg=lum(rgb(getComputedStyle(e).color));return (Math.max(bg,fg)+.05)/(Math.min(bg,fg)+.05)})})
+                            }""")
+                            assert ratios and min(ratios)>=4.5,(v,width,ratios)
+                            check(f'Navigation contrast {v} {width}px >= 4.5:1')
+                        inactive=page.locator('.nav button:not([aria-current="page"])').first
+                        inactive.hover()
+                        expect(inactive).to_have_css('color','rgb(20, 44, 61)')
+                        inactive.focus()
+                        check(f'Inactive hover and focus {width}px')
                     page.set_viewport_size({'width':1440,'height':900});nav('menu')
                 t=time.perf_counter();page.reload();ready();timings['restore_s']=round(time.perf_counter()-t,3);totals();expect(page.locator('#oi-cache-status')).to_contain_text('BDD restaurée');check('F5 restores actual workbook and KPIs')
                 page.locator('#oi-file').set_input_files(str(bad));ready();expect(page.locator('#import-alert')).to_contain_text('Import refusé',timeout=30000);totals();check('Rejected workbook preserves previous data')

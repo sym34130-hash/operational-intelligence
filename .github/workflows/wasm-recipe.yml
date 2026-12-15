@@ -1,7 +1,7 @@
 name: Factu V0.8 real WASM recipe
 on:
   push:
-    branches: [v0.8-performance-candidate, v0.9-premium-candidate]
+    branches: [v0.8-performance-candidate, v0.9-premium-candidate, v0.9.1-nav-contrast]
 permissions:
   contents: read
 jobs:
