@@ -1,0 +1,45 @@
+name: Liv — browser scale acceptance
+on:
+  push:
+    branches: [liv-v1-scale-recipe]
+permissions:
+  contents: read
+jobs:
+  browser-scale:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund && npm run build && npm test
+      - name: Install Chromium test tooling
+        run: |
+          python3 -m venv /tmp/oi-venv
+          /tmp/oi-venv/bin/pip install --disable-pip-version-check playwright==1.57.0
+          /tmp/oi-venv/bin/python -m playwright install chromium
+      - name: Generate larger entirely fictitious fixture in test checkout
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('synthetic_liv.py')
+          s=p.read_text()
+          old="""    for i in range(1,trips+1):
+                  put(raw(i,1,'ok'),[1,'OK',0,1,None,None])
+                  for j,kind,cause in [(2,'hour','PONCTUALITE HEURE'),(3,'quality','AUCUN')]:
+          """
+          # Match the actual generator's indentation, not YAML indentation.
+          old="    for i in range(1,trips+1):\n        put(raw(i,1,'ok'),[1,'OK',0,1,None,None])\n        for j,kind,cause in [(2,'hour','PONCTUALITE HEURE'),(3,'quality','AUCUN')]:"
+          new="    ok_each,ko_each=(1,2) if invalid else (10000,2000)\n    for i in range(1,trips+1):\n        for j in range(1,ok_each+1):\n            put(raw(i,j,'ok'),[1,'OK',0,1,None,None])\n        for j in range(ok_each+1,ok_each+ko_each+1):\n            kind,cause=('hour','PONCTUALITE HEURE') if (j-ok_each)%2 else ('quality','AUCUN')"
+          assert s.count(old)==1
+          s=s.replace(old,new)
+          for j in range(4,8):
+              s=s.replace(f'raw(1,{j},',f'raw(1,ok_each+ko_each+{j-3},')
+          s=s.replace('3*trips','(ok_each+ko_each)*trips').replace('2*trips','ko_each*trips')
+          compile(s,str(p),'exec')
+          p.write_text(s)
+          PY
+      - name: Run full Liv HTTPS Worker WASM recipe at 180000 synthetic eligible positions
+        run: /tmp/oi-venv/bin/python test_liv_wasm.py
+      - name: Confirm production application code unchanged
+        run: git diff --exit-code -- site server.mjs package.json package-lock.json
