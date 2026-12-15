@@ -3,11 +3,11 @@ services:
     name: operational-intelligence
     runtime: node
     plan: free
-    region: frankfurt
-    buildCommand: npm install --ignore-scripts --no-audit --no-fund && npm run build
+    region: oregon
+    buildCommand: npm ci --ignore-scripts --no-audit --no-fund && npm run build && npm test
     startCommand: npm start
     healthCheckPath: /healthz
-    autoDeployTrigger: "off"
+    autoDeployTrigger: "commit"
     envVars:
       - key: OI_SHARED_PASSWORD
         sync: false

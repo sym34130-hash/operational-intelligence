@@ -8,14 +8,16 @@ from synthetic_factu import build
 ROOT=Path(__file__).resolve().parent
 def sha(p):
     with open(p,'rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
-def run(source=None,reference=None):
+def run(source=None,reference=None,report=None):
     if source and not reference:raise ValueError('Provide a local audit JSON with eligible and remaining counts')
     expected=json.loads(Path(reference).read_text(encoding='utf-8')) if source else {'eligible':6,'remaining':2}
+    if report and (Path(report).exists() or (source and Path(report).resolve()==Path(source).resolve())):raise ValueError('Report must be a new local file')
     def display_count(key):return format(int(expected[key]),',').replace(',',' ')
 
     with tempfile.TemporaryDirectory(prefix='oi-e2e-') as tmp:
         tmp=Path(tmp);good=Path(source).resolve() if source else tmp/'synthetic.xlsb'
         if not source:build(good)
+        if source and expected.get('sha256') and sha(good)!=expected['sha256']:raise ValueError('Workbook fingerprint differs from independent reference')
         bad=tmp/'invalid.xlsb';build(bad,True);original=sha(good)
         subprocess.run(['openssl','req','-x509','-newkey','rsa:2048','-nodes','-keyout',str(tmp/'key.pem'),'-out',str(tmp/'cert.pem'),'-days','1','-subj','/CN=localhost'],check=True,capture_output=True)
         password=secrets.token_urlsafe(24)
@@ -206,8 +208,36 @@ def run(source=None,reference=None):
                         inactive.focus()
                         check(f'Inactive hover and focus {width}px')
                     page.set_viewport_size({'width':1440,'height':900});nav('menu')
+                else:
+                    # Only generic expectations supported by the real workbook reference.
+                    page.locator('#oi-present').click();expect(page.locator('#oi-story')).to_be_visible()
+                    expect(page.locator('#oi-story-progress')).to_have_text('Étape 1 / 6')
+                    for i,v in enumerate(('pilot','diagnostic','network','history','ko'),2):
+                        page.locator('#oi-story-next').click();ready();totals()
+                        expect(page.locator('#oi-story-progress')).to_have_text(f'Étape {i} / 6')
+                        expect(page.locator(f'.nav button[data-view="{v}"]')).to_have_attribute('aria-current','page')
+                    page.locator('#oi-present').click();expect(page.locator('#oi-story')).not_to_be_visible()
+                    nav('menu');check('Real workbook guided presentation preserves scope')
+                    # Compare exact known scope against a separate native audit, if supplied.
+                    for scope in expected.get('scopes',[]):
+                        page.locator('#reset').click();ready()
+                        if not page.locator('#filterbody').is_visible():page.locator('#mobilefilters').click()
+                        field=scope['field']
+                        if field not in ('group','client','sender'):raise ValueError('Unsupported local scope field')
+                        page.locator('#'+field).select_option(scope['value']);ready()
+                        kpi('Positions éligibles',format(int(scope['eligible']),',').replace(',',' '))
+                        kpi('KO restants',format(int(scope['remaining']),',').replace(',',' '))
+                        check('Independent real scope '+field)
+                    page.locator('#reset').click();ready();totals()
+                    for width in (1440,390,320):
+                        page.set_viewport_size({'width':width,'height':900})
+                        for v in ('menu','pilot','diagnostic','network','history','ko'):
+                            nav(v);totals();check(f'Real page overflow {v} {width}px',page.evaluate('document.documentElement.scrollWidth <= innerWidth+1'))
+                    page.set_viewport_size({'width':1440,'height':900});nav('menu')
                 t=time.perf_counter();page.reload();ready();timings['restore_s']=round(time.perf_counter()-t,3);totals();expect(page.locator('#oi-cache-status')).to_contain_text('BDD restaurée');check('F5 restores actual workbook and KPIs')
                 page.locator('#oi-file').set_input_files(str(bad));ready();expect(page.locator('#import-alert')).to_contain_text('Import refusé',timeout=30000);totals();check('Rejected workbook preserves previous data')
+                if source:
+                    t=time.perf_counter();page.locator('#oi-file').set_input_files(str(good));ready();totals();timings['reimport_s']=round(time.perf_counter()-t,3);check('Valid real reimport preserves reference KPIs')
                 page.locator('#oi-session-menu summary').click();page.locator('#oi-clear').click();expect(page.locator('#import-alert')).to_contain_text('Choisir le fichier Excel Lite',timeout=30000);expect(page.locator('#oi-cache-status')).to_contain_text('Aucune BDD');expect(page.locator('#oi-welcome')).to_be_visible();check('Clear removes cache and restores import landing')
                 if not source:
                     expect(page.locator('#oi-choose')).to_be_enabled()
@@ -217,7 +247,9 @@ def run(source=None,reference=None):
                 check('No upload or external requests',not blocked);check('No JS errors',not errors);browser.close()
             check('Source file unchanged',sha(good)==original)
             print('TIMINGS',json.dumps(timings),flush=True);print('TOTAL',len(checks),flush=True)
+            if report:
+                with Path(report).open('x',encoding='utf-8') as f:json.dump({'status':'PASS','scope':'local real workbook' if source else 'synthetic','checks':checks,'timings_seconds':timings,'source_unchanged':True},f,ensure_ascii=False,indent=2)
         finally:
             proc.terminate();proc.wait(timeout=10)
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('--local-workbook');p.add_argument('--local-reference');a=p.parse_args();run(a.local_workbook,a.local_reference)
+    p=argparse.ArgumentParser();p.add_argument('--local-workbook');p.add_argument('--local-reference');p.add_argument('--report');a=p.parse_args();run(a.local_workbook,a.local_reference,a.report)
