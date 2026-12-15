@@ -168,6 +168,14 @@ def run(source=None,reference=None):
                     nav('menu')
                     page.locator('.oi-brief-card').filter(has_text='Qualifications à compléter').click();ready();expect(page.locator('#qfilter')).to_have_value('À qualifier');expect(page.locator('#koCount')).to_contain_text('1 KO');totals()
                     page.locator('#reset').click();ready();nav('menu');check('Decision brief opens exact qualification filter')
+                    page.locator('#oi-present').click();expect(page.locator('#oi-story')).to_be_visible()
+                    expect(page.locator('#oi-story-progress')).to_have_text('Étape 1 / 6');expect(page.locator('#oi-story-prev')).to_be_disabled()
+                    for i,v in enumerate(('pilot','diagnostic','network','history','ko'),2):
+                        page.locator('#oi-story-next').click();ready();expect(page.locator('#oi-story-progress')).to_have_text(f'Étape {i} / 6');totals()
+                    expect(page.locator('#oi-story-next')).to_be_disabled()
+                    page.locator('#oi-story-prev').click();ready();expect(page.locator('#oi-story-progress')).to_have_text('Étape 5 / 6')
+                    page.locator('#oi-present').click();expect(page.locator('#oi-story')).not_to_be_visible()
+                    nav('menu');check('Guided presentation preserves six views and scope')
                     for width in (1440,390,320):
                         page.set_viewport_size({'width':width,'height':900})
                         for v in ('menu','pilot','diagnostic','network','history','ko'):

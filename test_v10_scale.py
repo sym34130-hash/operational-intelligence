@@ -1,5 +1,5 @@
 """V1.0 native CPU benchmark at synthetic production-scale; no real data.
-Reference: exact V0.9.1 code loaded by test_v10_semantics.
+Reference: exact deployed V1.0 code; previous semantic comparison helpers reused.
 Not a browser, memory or XLSB import benchmark."""
 import copy, datetime as dt, json, statistics, tempfile, time
 from pathlib import Path
