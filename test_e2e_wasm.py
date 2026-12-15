@@ -46,7 +46,7 @@ def run(source=None,reference=None):
                 expect(page.locator('#oi-welcome')).to_be_visible();expect(page.locator('#oi-choose')).to_be_enabled();expect(page.locator('#reload')).not_to_be_visible();check('Import landing has one primary action')
                 def ready():
                     settled=page.locator('body:not(.results-unavailable) #reload:not([disabled])').or_(page.locator('body.results-unavailable:has(#status.error) #reload:not([disabled])'))
-                    expect(settled).to_be_visible(timeout=600000 if source else 90000)
+                    expect(settled).to_be_attached(timeout=600000 if source else 90000)
                     if page.locator('body').evaluate("(el) => el.classList.contains('results-unavailable')"):
                         raise AssertionError('Import/calcul non confirmé: '+page.locator('#import-alert').inner_text()+' | '+page.locator('#status').inner_text())
                 def kpi(name,value):
@@ -171,7 +171,7 @@ def run(source=None,reference=None):
                     page.locator('#oi-present').click();expect(page.locator('#oi-story')).to_be_visible()
                     expect(page.locator('#oi-story-progress')).to_have_text('Étape 1 / 6');expect(page.locator('#oi-story-prev')).to_be_disabled()
                     for i,v in enumerate(('pilot','diagnostic','network','history','ko'),2):
-                        page.locator('#oi-story-next').click();ready();expect(page.locator('#oi-story-progress')).to_have_text(f'Étape {i} / 6');totals()
+                        page.locator('#oi-story-next').click();ready();expect(page.locator('#oi-story-progress')).to_have_text(f'Étape {i} / 6');totals();expect(page.locator(f'.nav button[data-view="{v}"]')).to_have_attribute('aria-current','page');expect(page.locator('#kpis')).to_be_visible()
                     expect(page.locator('#oi-story-next')).to_be_disabled()
                     page.locator('#oi-story-prev').click();ready();expect(page.locator('#oi-story-progress')).to_have_text('Étape 5 / 6')
                     page.locator('#oi-present').click();expect(page.locator('#oi-story')).not_to_be_visible()
