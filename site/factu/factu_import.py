@@ -55,20 +55,52 @@ class XLSB:
         if t==1:return None
         raise ValueError(f'Unsupported cell record {t}')
     def rows(self,name,columns=None,max_row=None):
-        b=self.z.read(self.sheets[name]);row=-1;v={};started=False
-        for t,p,n in records(b):
-            if t==0x191:started=True;continue
-            if t==0x192:break
-            if not started:continue
-            if t==0:
-                if row>=0:yield row+1,v
-                row=U(b,p)[0];v={}
-                if max_row is not None and row>=max_row:return
-            elif 1<=t<=11 and t!=1:
-                c=U(b,p)[0]
-                if columns is None or c in columns:v[c]=self.cell(t,b,p)
-            elif 12<=t<=18:raise ValueError(f'Unsupported cell record {t}')
+        # Bounded streaming of BIFF12 records; keep the exact row/cell contract.
+        block=1024*1024
+        row=-1;v={};started=False
+        with self.z.open(self.sheets[name]) as f:
+            b=f.read(block);p=0;L=len(b);eof=L<block
+            while True:
+                if L-p<6 and not eof:
+                    more=f.read(block);b=b[p:]+more;p=0;L=len(b);eof=len(more)<block
+                if p>=L:break
+                t=b[p];p+=1
+                if t&128:
+                    t|=b[p]<<8;p+=1
+                    if t&32768:raise ValueError('Record ID > 2 bytes')
+                x=b[p];n=x&127;p+=1;s=7
+                while x&128:
+                    if s>21:raise ValueError('Record size overflow')
+                    x=b[p];p+=1;n|=(x&127)<<s;s+=7
+                if p+n>L:
+                    if eof:raise ValueError('Truncated XLSB record')
+                    amount=max(block,n-(L-p));more=f.read(amount)
+                    b=b[p:]+more;p=0;L=len(b);eof=len(more)<amount
+                    if n>L:raise ValueError('Truncated XLSB record')
+                q=p;p+=n
+                if t==0x191:started=True;continue
+                if t==0x192:break
+                if not started:continue
+                if t==0:
+                    if row>=0:yield row+1,v
+                    row=U(b,q)[0];v={}
+                    if max_row is not None and row>=max_row:
+                        while f.read(block):pass
+                        return
+                elif 1<=t<=11 and t!=1:
+                    c=U(b,q)[0]
+                    if columns is None or c in columns:
+                        if t==7:v[c]=self.sst[U(b,q+8)[0]]
+                        elif t in (5,9):v[c]=D(b,q+8)[0]
+                        elif t==2:
+                            i=U(b,q+8)[0]
+                            a=I(b,q+8)[0]>>2 if i&2 else D(b'\0'*4+struct.pack('<I',i&~3))[0]
+                            v[c]=a/100 if i&1 else a
+                        else:v[c]=self.cell(t,b,q)
+                elif 12<=t<=18:raise ValueError(f'Unsupported cell record {t}')
+            while f.read(block):pass
         if row>=0:yield row+1,v
+
 
 def text(v):return '' if v is None else str(v)
 def number(v):return type(v) in (int,float) and math.isfinite(v)
