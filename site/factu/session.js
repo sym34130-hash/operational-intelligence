@@ -11,19 +11,19 @@ const OIFactu=(()=>{
   return {call,close:()=>fail('Moteur remplacé'),get dead(){return dead}};
  }
  function notice(text){cacheNotice=text;document.getElementById('oi-cache-status').textContent=text;}
- function lock(v){busy=v;document.getElementById('reload').disabled=v;document.getElementById('oi-clear').disabled=v;document.getElementById('oi-file').disabled=v;}
+ function lock(v){busy=v;for(const id of ['reload','oi-clear','oi-file','oi-choose'])document.getElementById(id).disabled=v;document.getElementById('oi-drop').setAttribute('aria-busy',String(v));document.getElementById('oi-import-progress').hidden=!v;}
  async function load(file,restored=false){
   if(busy||!file)return;const old=active;lock(true);state={phase:old?'reloading':'loading',stage:'Préparation du classeur',error:null,generation:state.generation};
-  reloading=true;needsRecovery=true;++seq;status('Calcul…');let alert=$('import-alert');alert.hidden=false;alert.textContent=state.stage+'…';
+  oiClearFocus();reloading=true;needsRecovery=true;++seq;status('Calcul…');let alert=$('import-alert');alert.hidden=false;alert.textContent=state.stage+'…';$('oi-import-name').textContent=file.name;$('oi-import-stage').textContent=state.stage;
   try{
    await analysisTail;
-   candidate=connection();const stage=s=>{state.stage=s;alert.textContent=s+'…';};
+   candidate=connection();const stage=s=>{state.stage=s;alert.textContent=s+'…';$('oi-import-stage').textContent=s;};
    // Runtime must be initialized successfully before the file is read or transferred.
    await candidate.call('init',{},[],stage);
    const buf=await file.arrayBuffer();const result=await candidate.call('import',{name:file.name,buffer:buf,loadedAt:restored?new Date(file.lastModified).toISOString():null},[buf],stage);
    if(!result.generation)throw Error('Import non confirmé');
    active=candidate;candidate=null;old?.close();state={phase:'ready',stage:'Import terminé',generation:result.generation,error:null};
-   if(restored)notice('BDD restaurée depuis cette session.');
+   $('oi-import-stage').textContent='Préparation du tableau de bord';if(restored)notice('BDD restaurée depuis cette session.');
    else{
     try{await OISessionCache.save('factu',file);notice('BDD conservée après F5 dans cet onglet.');}
     catch(e){try{await OISessionCache.clear('factu')}catch{}notice('BDD active, mais conservation après F5 indisponible.');}
@@ -44,9 +44,9 @@ const OIFactu=(()=>{
   catch(e){if(active?.dead){state.phase='error';state.error=e.message;state.generation=null;}throw e;}
  }
  async function start(){
-  $('reload').onclick=()=>$('oi-file').click();$('oi-file').onchange=e=>{let f=e.target.files[0];e.target.value='';if(f)void load(f)};
-  $('oi-clear').onclick=async()=>{if(busy)return;lock(true);try{await OISessionCache.clear('factu');active?.close();location.reload()}catch{notice('Effacement non confirmé. Fermer cet onglet.');lock(false)}};
-  $('reload').textContent='Importer une BDD';$('source').textContent='Aucun classeur chargé';$('notice').textContent='Consultation locale · aucune donnée envoyée au serveur.';
+  function pick(){if(!busy)$('oi-file').click()}function choose(f){if(!f||busy)return;if(!/\.xlsb$/i.test(f.name)){$('import-alert').hidden=false;$('import-alert').textContent='Choisissez un classeur Excel au format XLSB (.xlsb).';return}void load(f)}$('reload').onclick=pick;$('oi-choose').onclick=pick;$('oi-file').onchange=e=>{let f=e.target.files[0];e.target.value='';choose(f)};const drop=$('oi-drop');for(const event of ['dragenter','dragover'])drop.addEventListener(event,e=>{e.preventDefault();if(!busy)drop.classList.add('oi-drag')});for(const event of ['dragleave','drop'])drop.addEventListener(event,e=>{e.preventDefault();drop.classList.remove('oi-drag');if(event==='drop'&&!busy){const files=e.dataTransfer.files;if(files.length!==1){$('import-alert').hidden=false;$('import-alert').textContent='Déposez un seul classeur Excel.';return}choose(files[0])}});
+  $('oi-clear').onclick=async()=>{if(busy)return;$('oi-session-menu').open=false;lock(true);try{await OISessionCache.clear('factu');active?.close();location.reload()}catch{notice('Effacement non confirmé. Fermer cet onglet.');lock(false)}};
+  $('reload').textContent='Changer de fichier';$('source').textContent='Aucun classeur chargé';$('notice').textContent='Consultation locale · aucune donnée envoyée au serveur.';
   lock(true);try{const file=await OISessionCache.restore('factu');lock(false);if(file){await load(file,true);return}notice('Aucune BDD de session.');}catch{notice('Cache local indisponible. Importer le fichier.');}finally{lock(false)}
   $('import-alert').hidden=false;$('import-alert').textContent='Choisir le fichier Excel Lite enregistré (.xlsb).';
  }
