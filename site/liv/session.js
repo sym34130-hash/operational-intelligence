@@ -27,7 +27,7 @@
   if(busy)return;lock(true);const old=active;const t=performance.now();
   try{if(!file||!/\.xlsb$/i.test(file.name))throw Error('Choisir un classeur XLSB enregistré.');if(!cfg)throw Error('Sélectionner le référentiel privé Liv validé.');
    status('Vérification locale du fichier…');if(await hash(cfg)!==configHash)throw Error('Référentiel privé Liv non reconnu.');
-   const buf=await file.arrayBuffer(),identity=await hash(buf);if(old&&old.hash===identity){config=cfg;showDashboard();$('livNotice').textContent='Classeur identique : résultat validé conservé.';return;}
+   const buf=await file.arrayBuffer(),identity=await hash(buf);if(old&&old.hash===identity){config=cfg;showDashboard();$('livNotice').textContent='Classeur identique : résultat validé conservé.';window.__livImportMetrics={calculationMs:0,totalMs:performance.now()-t,restored:false,reused:true};return;}
    worker=new Worker('/liv/worker.js');await call(worker,'init');let result=await call(worker,'import',{buffer:buf,config:cfg.slice(0)},[buf]);const p=JSON.parse(result.payload);
    if(p.hash!==identity||p.mode!=='2f'||p.checks!==5||!Array.isArray(p.rows)||!p.rows.length)throw Error('Import non confirmé');
    try{renderData(p)}catch(e){if(old)renderData(old.payload);else{$('livHost').replaceChildren();$('livHost').hidden=true;$('livImport').hidden=false}throw e;}
@@ -38,7 +38,7 @@
   }catch(e){if(old){active=old;showDashboard();$('livNotice').textContent='Import refusé — dernier résultat valide conservé. '+e.message;}else{status('Import refusé : '+e.message);if(restored){try{await OISessionCache.clear('liv')}catch{}}}}
   finally{worker?.terminate();worker=null;lock(false);$('livFile').value='';$('livConfig').value='';}
  }
- $('livLoad').onclick=async()=>{if(busy)return;let file=$('livFile').files[0],cf=$('livConfig').files[0];try{await load(file,cf?await cf.arrayBuffer():config)}catch(e){status(e.message)}};
+ $('livLoad').onclick=async()=>{if(busy)return;let file=$('livFile').files[0],cf=$('livConfig').files[0];lock(true);try{const cfg=cf?await cf.arrayBuffer():config;lock(false);await load(file,cfg)}catch(e){status(e.message);lock(false)}};
  $('livCancel').onclick=()=>{if(active)showDashboard()};
  $('livClear').onclick=async()=>{if(busy)return;lock(true);try{await OISessionCache.clear('liv');active=null;config=null;controller?.abort();$('livHost').replaceChildren();location.reload()}catch{status('Effacement non confirmé. Fermer cet onglet.');lock(false)}};
  window.addEventListener('pagehide',()=>worker?.terminate());
