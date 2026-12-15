@@ -1,7 +1,7 @@
 name: Factu V0.8 real WASM recipe
 on:
   push:
-    branches: [v0.8-performance-candidate, v0.9-premium-candidate, v0.9.1-nav-contrast]
+    branches: [v0.8-performance-candidate, v0.9-premium-candidate, v0.9.1-nav-contrast, v1.0-ux-candidate]
 permissions:
   contents: read
 jobs:
@@ -12,8 +12,11 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+          fetch-depth: 0
       - run: npm install --ignore-scripts --no-audit --no-fund && npm run build && npm test
       - run: node test_visual_lot1.mjs && node test_visual_lot2.mjs
+      - name: Compare legacy outputs and exact analytical projections
+        run: python3 test_v10_semantics.py
       - name: Install Chromium test tooling
         run: |
           python3 -m venv /tmp/oi-venv

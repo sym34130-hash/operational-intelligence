@@ -14,7 +14,7 @@ const OIFactu=(()=>{
  function lock(v){busy=v;for(const id of ['reload','oi-clear','oi-file','oi-choose'])document.getElementById(id).disabled=v;document.getElementById('oi-drop').setAttribute('aria-busy',String(v));document.getElementById('oi-import-progress').hidden=!v;}
  async function load(file,restored=false){
   if(busy||!file)return;const old=active;lock(true);state={phase:old?'reloading':'loading',stage:'Préparation du classeur',error:null,generation:state.generation};
-  oiClearFocus();oiResetKoFocus();reloading=true;needsRecovery=true;++seq;status('Calcul…');let alert=$('import-alert');alert.hidden=false;alert.textContent=state.stage+'…';$('oi-import-name').textContent=file.name;$('oi-import-stage').textContent=state.stage;
+  oiClearFocus();reloading=true;needsRecovery=true;++seq;status('Calcul…');let alert=$('import-alert');alert.hidden=false;alert.textContent=state.stage+'…';$('oi-import-name').textContent=file.name;$('oi-import-stage').textContent=state.stage;
   try{
    await analysisTail;
    candidate=connection();const stage=s=>{state.stage=s;alert.textContent=s+'…';$('oi-import-stage').textContent=s;};
