@@ -1,4 +1,4 @@
-# Recette de clôture Factu V1.1.1 — interne
+# Recette de clôture Factu V1.1.2 — interne
 
 ## Identités et périmètre métier
 - Grain OTIF : position selon les règles Excel validées ; doublons selon le moteur existant. Ne pas modifier les seuils, règles ni qualifications.
@@ -40,3 +40,6 @@ Contrôler chaque écran sur la résolution de travail : contraste, absence de t
 
 ## Verdict
 Grille 25 données/calculs ; 20 fonctionnel ; 20 non-régression ; 15 ergonomie ; 10 performance ; 5 visuel ; 5 documentation/maintenabilité. Objectif 95/100 sur preuves, aucune note inventée ni redistribution. Une anomalie critique bloque la certification. Les tests de la V1.1.1 ne prouvent pas que le poste ou les autorisations de l'organisation sont conformes. Rapport interne, pas certification tierce.
+
+## Garde-fou UX permanent (V1.1.2)
+Avant toute livraison, relire les six restitutions sur ordinateur et mobile : une visualisation = une question, affichage limité et recherche intégrale, pas de doublon graphique, précision des unités et périmètres, libellés courts, actions évidentes, état vide, contraste, filtres actifs visibles. Tester les chevauchements, les cas de forte cardinalité, les distinctions KO initiaux/restants et qualification/OTIF, le maintien des tableaux détaillés. Un changement de présentation ne change jamais les calculs ni les règles. Les contrôles automatisés ne remplacent pas le test humain en 5 secondes. Appliquer le référentiel Dashboard et les skills pertinentes à chaque modification.

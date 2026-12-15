@@ -111,6 +111,8 @@ def run(source=None,reference=None,report=None,screenshots=None):
                     expect(page.locator('.oi-sender-read')).to_contain_text('1 KO restants');expect(page.locator('.oi-sender-read')).to_contain_text('33,33 %')
                     page.get_by_role('button',name='Explorer l’expéditeur',exact=True).click();expect(page.locator('#oi-drill')).to_be_visible();page.locator('#oi-drill-close').click()
                     check('Matrix exact volume and rate, investigation available')
+                    expect(page.get_by_role('heading',name=re.compile('^Top 6 expéditeurs'))).to_have_count(0)
+                    expect(page.locator('#detailgrid')).to_contain_text('Part des 6 premiers');check('No duplicated sender chart; concentration retained')
                     # Isolated rendered matrix with 62 fictitious actors, not a modified workbook.
                     page.evaluate("""() => {
                       const host=document.createElement('div');host.id='oi-test-matrix';document.querySelector('main').append(host);
@@ -189,6 +191,13 @@ def run(source=None,reference=None,report=None,screenshots=None):
                     page.get_by_role('searchbox',name='Rechercher un expéditeur').fill('inexistant')
                     expect(page.locator('.oi-sender-chart')).to_have_count(0)
                     check('Matrix empty search state')
+                    nav('ko');expect(page.locator('#oi-ko-kind')).to_contain_text('neutralisés inclus');expect(page.locator('#koCount')).to_contain_text('3 KO initiaux');expect(page.locator('#prev')).not_to_be_visible();expect(page.locator('.oi-ko-state.valid').first).to_have_text('Qualification valide');totals();check('KO list identifies initial scope and qualification rather than OTIF status')
+                    nav('history');expect(page.get_by_role('heading',name=re.compile('Destinataires récurrents · période entière'))).to_be_visible();expect(page.locator('.oi-recurrence-calendar')).to_be_visible();check('Calendar and full-period history clearly separated')
+                    nav('menu');page.get_by_role('combobox',name='Courbes OTIF').select_option('initial');expect(page.locator('#cockpit .chartlegend .final')).not_to_be_visible();page.get_by_role('combobox',name='Courbes OTIF').select_option('both');expect(page.locator('#cockpit .chartlegend .final')).to_be_visible();check('Legend follows visible OTIF curves')
+                    page.set_viewport_size({'width':390,'height':900});if_open=page.locator('#filterbody').is_visible()
+                    if not if_open:page.locator('#mobilefilters').click()
+                    expect(page.locator('#filterbody')).to_be_visible();nav('pilot');expect(page.locator('#filterbody')).not_to_be_visible();totals();check('Mobile navigation collapses filters without changing scope')
+                    page.set_viewport_size({'width':1440,'height':900});nav('menu')
                     nav('menu')
                     expect(page.locator('.oi-brief-card').filter(has_text='Concentration expéditeurs')).to_contain_text('100,00 %')
                     expect(page.locator('.oi-brief-card').filter(has_text='Anomalies persistantes')).to_contain_text('1 destinataire')
