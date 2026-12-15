@@ -40,7 +40,10 @@ def run(source=None):
                 page.locator('#password').fill(password);page.locator('#submit').click();expect(page).to_have_url(origin+'/');check('Login')
                 page.goto(origin+'/factu/')
                 def ready():
-                    page.wait_for_function("!document.body.classList.contains('results-unavailable') && !document.getElementById('reload').disabled",timeout=600000)
+                    settled=page.locator('body:not(.results-unavailable) #reload:not([disabled])').or_(page.locator('body.results-unavailable:has(#status.error) #reload:not([disabled])'))
+                    expect(settled).to_be_visible(timeout=600000 if source else 90000)
+                    if page.locator('body').evaluate("(el) => el.classList.contains('results-unavailable')"):
+                        raise AssertionError('Import/calcul non confirmé: '+page.locator('#import-alert').inner_text()+' | '+page.locator('#status').inner_text())
                 def kpi(name,value):
                     expect(page.locator('#kpis .kpi').filter(has_text=name).locator('b')).to_have_text(value,timeout=10000)
                 def totals():
