@@ -1,7 +1,7 @@
 """No mocks: production server, real Web Worker/Pyodide, local XLSB, encrypted IndexedDB.
 By default synthetic only. A real workbook can be supplied on a trusted local machine.
 No data is uploaded; only the ephemeral test login/logout requests may be POSTed."""
-import argparse, hashlib, json, os, re, secrets, subprocess, tempfile, time
+import argparse, base64, hashlib, json, os, re, secrets, subprocess, tempfile, time
 from pathlib import Path
 from playwright.sync_api import sync_playwright,expect
 from synthetic_factu import build
@@ -43,6 +43,7 @@ def run(source=None,reference=None):
                 page.goto(origin+'/factu/');expect(page).to_have_url(origin+'/login');check('Protected module redirects')
                 page.locator('#password').fill(password);page.locator('#submit').click();expect(page).to_have_url(origin+'/');check('Login')
                 page.goto(origin+'/factu/')
+                expect(page.locator('#oi-welcome')).to_be_visible();expect(page.locator('#oi-choose')).to_be_enabled();expect(page.locator('#reload')).not_to_be_visible();check('Import landing has one primary action')
                 def ready():
                     settled=page.locator('body:not(.results-unavailable) #reload:not([disabled])').or_(page.locator('body.results-unavailable:has(#status.error) #reload:not([disabled])'))
                     expect(settled).to_be_visible(timeout=600000 if source else 90000)
@@ -54,7 +55,14 @@ def run(source=None,reference=None):
                     kpi('Positions éligibles',display_count('eligible'))
                     kpi('KO restants',display_count('remaining'))
                 def nav(v):page.locator(f'[data-view="{v}"]').click();ready()
-                t=time.perf_counter();page.locator('#oi-file').set_input_files(str(good));ready();timings['import_s']=round(time.perf_counter()-t,3)
+                if not source:
+                    with page.expect_file_chooser() as picker:page.locator('#oi-choose').click()
+                    picker.value.set_files({'name':'test.txt','mimeType':'text/plain','buffer':b'not a workbook'})
+                    expect(page.locator('#import-alert')).to_contain_text('format XLSB');expect(page.locator('#oi-welcome')).to_be_visible();check('Unsupported extension explained without opening engine')
+                t=time.perf_counter()
+                with page.expect_file_chooser() as picker:page.locator('#oi-choose').click()
+                picker.value.set_files(str(good));ready();timings['import_s']=round(time.perf_counter()-t,3)
+                expect(page.locator('#oi-welcome')).not_to_be_visible();expect(page.locator('#reload')).to_have_text('Changer de fichier');expect(page.locator('#oi-clear')).not_to_be_visible();check('Loaded state separates change and clear commands')
                 # NBSP in Intl number formatting is normalized by Playwright's text matcher.
                 totals();check('Real Worker + WASM + XLSB import and independent counts')
                 expect(page.locator('#oi-cache-status')).to_contain_text('BDD conservée après F5');check('Encrypted local cache saved')
@@ -66,9 +74,30 @@ def run(source=None,reference=None):
                     expect(page.locator('#oi-drill .mini-metric').filter(has_text='KO restants ciblés').locator('b')).to_have_text('1',timeout=20000)
                     expect(page.locator('#client')).to_have_value('');page.locator('#oi-drill-close').click();check('Real drill without global filter mutation')
                     page.locator('#mobilefilters').click();page.locator('#client').select_option('CA | Client A');ready();kpi('Positions éligibles','3');kpi('KO restants','1');page.locator('#reset').click();ready();totals();check('Real filter and reset')
+                    expect(page.locator('#rank .barrow strong small').last).to_have_text('100,00 % cum.');check('Pareto denominator is all remaining KO')
+                    page.locator('#oi-cross-mode').click();page.locator('#motifs button').filter(has_text='Ponctualité Heure').click()
+                    expect(page.locator('#oi-linked-body')).to_contain_text('1 KO restants sur 2',timeout=20000);totals();check('Linked motif contributor view does not change OTIF scope')
+                    page.locator('#rank button').filter(has_text='Client A').first.click();ready()
+                    kpi('Positions éligibles','3');kpi('KO restants','1');expect(page.locator('#oi-linked-body')).to_contain_text('1 KO restants sur 1',timeout=20000);check('Cross-filter recalculates KPIs and linked motif')
+                    page.locator('#rank button').filter(has_text='Client A').first.click();ready();totals();expect(page.locator('#oi-linked-body')).to_contain_text('1 KO restants sur 2',timeout=20000);check('Cross selection toggles off')
+                    page.locator('#rank button').filter(has_text='Client B').first.click();ready();expect(page.locator('#oi-linked-body')).to_contain_text('0 KO restants sur 1',timeout=20000);check('Linked motif zero result in another client scope')
+                    page.locator('#reset').click();ready();expect(page.locator('#oi-linked')).not_to_be_visible();totals();page.locator('#oi-explore-mode').click();check('Reset removes local and global selection')
+                    expect(page.locator('#kpis .oi-otif-track')).to_be_visible();check('OTIF progress uses computed final rate')
+                    page.get_by_role('button',name='Agrandir : Évolution de l’OTIF').click();expect(page.locator('#oi-zoom')).to_be_visible();expect(page.locator('#oi-zoom #trend')).to_be_visible()
+                    page.locator('#oi-zoom-close').click();expect(page.locator('#oi-zoom')).not_to_be_visible();expect(page.locator('#cockpit #trend')).to_be_visible();check('Chart expansion preserves original chart')
+                    play=page.locator('#cockpit .oi-play');expect(play).to_be_enabled();play.click();expect(play).to_have_text('Pause');expect(play).to_have_text('Lire l’évolution',timeout=5000);check('Temporal playback stops at last point')
+                    for width in (1440,390,320):
+                        page.set_viewport_size({'width':width,'height':900})
+                        for v in ('menu','pilot','diagnostic','network','history','ko'):
+                            nav(v);check(f'No horizontal page overflow {v} {width}px',page.evaluate('document.documentElement.scrollWidth <= innerWidth+1'))
+                    page.set_viewport_size({'width':1440,'height':900});nav('menu')
                 t=time.perf_counter();page.reload();ready();timings['restore_s']=round(time.perf_counter()-t,3);totals();expect(page.locator('#oi-cache-status')).to_contain_text('BDD restaurée');check('F5 restores actual workbook and KPIs')
                 page.locator('#oi-file').set_input_files(str(bad));ready();expect(page.locator('#import-alert')).to_contain_text('Import refusé',timeout=30000);totals();check('Rejected workbook preserves previous data')
-                page.locator('#oi-clear').click();expect(page.locator('#import-alert')).to_contain_text('Choisir le fichier Excel Lite',timeout=30000);expect(page.locator('#oi-cache-status')).to_contain_text('Aucune BDD');check('Clear removes cache')
+                page.locator('#oi-session-menu summary').click();page.locator('#oi-clear').click();expect(page.locator('#import-alert')).to_contain_text('Choisir le fichier Excel Lite',timeout=30000);expect(page.locator('#oi-cache-status')).to_contain_text('Aucune BDD');expect(page.locator('#oi-welcome')).to_be_visible();check('Clear removes cache and restores import landing')
+                if not source:
+                    expect(page.locator('#oi-choose')).to_be_enabled()
+                    dt=page.evaluate_handle("(payload) => {const bytes=Uint8Array.from(atob(payload), c=>c.charCodeAt(0));const data=new DataTransfer();data.items.add(new File([bytes],'synthetic.xlsb'));return data}",base64.b64encode(good.read_bytes()).decode())
+                    page.locator('#oi-drop').dispatch_event('drop',{'dataTransfer':dt});ready();totals();check('Drag and drop imports exact workbook locally')
                 page.goto(origin+'/');page.locator('#logout').click();expect(page).to_have_url(origin+'/login');page.goto(origin+'/factu/');expect(page).to_have_url(origin+'/login');check('Logout invalidates access')
                 check('No upload or external requests',not blocked);check('No JS errors',not errors);browser.close()
             check('Source file unchanged',sha(good)==original)
