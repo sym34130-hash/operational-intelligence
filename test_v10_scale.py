@@ -31,7 +31,7 @@ def model():
     return m
 def main():
     m=model();print('SYNTHETIC positions',len(m['facts']),flush=True)
-    funcs={'cockpit':(lambda:old_engine.summarize(m,{}),lambda:summarize(m,{}))}
+    funcs={'cockpit':(lambda:old_engine.summarize(m,{}),lambda:summarize(m,{},insights=True))}
     for v in ('pilot','diagnostic','network','history'):
         funcs[v]=(lambda v=v:old_views.detail(m,{},v),lambda v=v:detail(m,{},v))
     result={}

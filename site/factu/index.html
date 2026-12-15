@@ -338,7 +338,7 @@ if(view==='network'){lastNetwork=d;let c=el('article');c.className='panel wide g
 let layout=el('div');layout.className='geo-layout';let map=svg('svg',{class:'geo-map',viewBox:mapGeometry.viewBox,role:'group','aria-label':'Carte interactive des départements métropolitains'});let side=el('div');side.className='geo-side';let info=el('div');info.className='geo-info';info.setAttribute('aria-live','polite');let select=el('select');select.setAttribute('aria-label','Explorer un département sur la carte');select.add(new Option('Tous les départements',''));let focus=$('dep').value;let change=k=>{$('dep').value=$('dep').value===k?'':k;$('agency').value='';first()};let show=k=>{if(!k){info.replaceChildren(el('strong','Explorer un département'));return}let r=data.get(k);info.replaceChildren(el('small','Département '+k.slice(2)),el('strong',fmt(r?.[2]||0)+' KO'),el('span',r?.[1]?fmt(r[1])+' positions · '+pct(r[5]):'Aucune position'))};
 for(const [k,geo] of Object.entries(mapPositions)){let r=data.get(k),v=r?.[2]||0,n=r?.[1]||0,rate=r?.[5]||0;let kind=!n?'empty':!v?'zero':volume?(v>high?'high':v>low?'mid':'low'):(rate>=20?'high':rate>=10?'mid':'low');let group=svg('g',{class:'depttile geo-dept '+kind,'data-code':k,'data-ko':v,'data-positions':n,'data-rate':rate,role:'button','aria-label':k+' · '+fmt(n)+' positions · '+fmt(v)+' KO · '+pct(n?rate:null),'aria-pressed':String(focus===k),'aria-disabled':String(!n),tabindex:n?0:-1});if(!n)group.setAttribute('disabled','');let title=svg('title',{});title.textContent=group.getAttribute('aria-label');group.append(title,svg('path',{d:geo.d,'fill-rule':'evenodd'}));if(geo.label){let text=svg('text',{x:geo.x,y:geo.y,'text-anchor':'middle','dominant-baseline':'central'});text.textContent=k.slice(2);group.append(text)}group.onpointerenter=()=>show(k);group.onpointerleave=()=>show(focus);group.onfocus=()=>show(k);group.onblur=()=>show(focus);if(n){group.onclick=()=>oiSetNetworkDepartment(k);group.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();oiSetNetworkDepartment(k)}};select.add(new Option(k.slice(2)+' · '+fmt(v)+' KO',k))}map.append(group)}select.value=mapPositions[focus]?focus:'';select.onchange=()=>{$('dep').value=select.value;$('agency').value='';first()};let clear=el('button','Revenir à la vue globale');clear.className='geo-reset';clear.disabled=!focus&&!$('agency').value;clear.onclick=()=>{$('dep').value='';$('agency').value='';first()};show(focus);let expand=el('button','Agrandir la carte');expand.type='button';expand.className='geo-expand';expand.setAttribute('aria-pressed','false');expand.onclick=()=>{let on=c.classList.toggle('geo-expanded');expand.setAttribute('aria-pressed',String(on));expand.textContent=on?'Réduire la carte':'Agrandir la carte'};side.append(info,select,clear,expand);let inspect=el('button','Explorer le département');inspect.type='button';inspect.className='secondary';inspect.disabled=!focus;inspect.onclick=()=>oiInvestigate('department',focus);side.append(inspect);let guide=el('p','Sélectionnez un département pour actualiser les agences et les destinataires. Les zones hors carte restent dans le classement.');guide.className='hint';side.append(guide);setupMapKeyboard(map);layout.append(side,map);c.append(layout);let scaleHint=el('p',volume?('Seuils relatifs : '+(positive.length?'1–'+low+' / '+(high>low?(low+1)+'–'+high:'—')+' / >'+high:'aucun KO positif')):'Taux : <10 % / 10–<20 % / ≥20 %.');scaleHint.className='hint';c.append(scaleHint);let sortRows=a=>volume?a:[...a].sort((a,b)=>(b.at(-2)||0)-(a.at(-2)||0)||String(a[0]).localeCompare(String(b[0])));g.append(section('Périmètre réseau',['Indicateur','Volume'],[['KO initiaux ciblés',d.network_initial],['KO restants ciblés',d.network_remaining],['KO sélectionnés',d.selected],['Positions du département sélectionné',d.focus_n],['KO du département sélectionné',d.focus_ko]]),nettable('Zones',sortRows(d.zones),['Zone']),c,nettable('Agences · département sélectionné',sortRows(d.agencies),['Agence'],true),nettable('Destinataires · département et agence',sortRows(d.destinations),['Code','Destinataire','Département','Ville','Agence'],true));enhanceNetwork(g,d,c,volume);const warning=g.querySelector(':scope > .notice');if(warning)g.prepend(warning)}
 if(view==='history'){let periods=(a)=>a.map(([p,r])=>[p,r[0],r[1],r[2],r[1]-r[2],pct(r[0]?100*(r[0]-r[1])/r[0]:null),d.global_incoherent?'NON VALIDE':pct(r[0]?100*(r[0]-r[1]+r[2])/r[0]:null)]),h=['Période','Positions','KO initiaux','Neutralisés','KO restants','OTIF initial','OTIF final'];let c=el('article');c.className='panel wide';c.append(el('h2','Évolution mensuelle de l’OTIF'));let chart=svg('svg',{id:'detailtrend',viewBox:'0 0 640 230',class:'trend',role:'group','aria-label':'OTIF mensuel'});c.append(chart);g.append(c);trend(d.months,'neutral',Boolean(d.global_incoherent),chart);g.append(section('Évolution hebdomadaire',h,periods(d.weeks),true),section('Évolution mensuelle',h,periods(d.months),true),section('Évolution quotidienne',h,periods(d.days),true,'Date d’enlèvement.'),section('Récurrence des motifs',['Motif','KO initiaux','Semaines avec KO'],d.motifs),section('Suivi des neutralisations',['Indicateur','Valeur'],[['KO initiaux',d.initial_ko],['Neutralisations',d.neutral],['KO restants',d.remaining],['Semaines avec activité',d.weeks.length],['Gain OTIF (points)',d.global_incoherent?'NON VALIDE':d.eligible?fmt(100*d.neutral/d.eligible):'—']]),section('Destinataires récurrents ('+fmt(d.recurrence_count)+')',['Code','Destinataire','Localité','Semaines KO','KO initiaux'],d.recurrence,true,'Au moins deux semaines ISO avec KO initial. Les neutralisations sont rattachées à l’enlèvement, non à la date de saisie.'));enhanceHistory(g,d,chart);oiRecurrenceCalendar(g,d)}status('Calcul du périmètre : '+(d.cache_hit?'résultat mémorisé pour cet import':fmt(d.compute_ms)+' ms (moteur local, hors rendu)'))}
-async function refreshDetail(){if(reloading||needsRecovery){updateFilterCount();chips();return}let id=++seq,focused=document.activeElement,focusMap=view==='network'&&focused?.closest('.geo-card')?(focused.dataset.code|| (focused.matches('.geo-side select')?'select':null)):null,p=new URLSearchParams({view});for(const k of dim)if($(k).value)p.set(k,$(k).value);for(const k of ['date_axis','start','end','mode','anomaly','dep','agency','all_history'])if($(k).value)p.set(k,$(k).value);status('Calcul…');lastNetwork=null;$('detailgrid').replaceChildren();$('kpis').replaceChildren();try{validateDateOrder();let d=await analysisRequest('/api/detail?'+p,id);if(d&&id===seq){drawDetail(d);oiInstallExpand($('detailgrid'));if(focusMap&&document.activeElement===document.body){let node=[...document.querySelectorAll('.geo-dept')].find(x=>x.dataset.code===focusMap&&x.getAttribute('aria-disabled')==='false');(node||document.querySelector('.geo-side select'))?.focus({preventScroll:true})}}}catch(e){if(id===seq){if(e.code==='GENERATION_CHANGED')await syncGeneration();else status(e.message,true)}}}
+async function refreshDetail(){if(reloading||needsRecovery){updateFilterCount();chips();return}let id=++seq,focused=document.activeElement,focusMap=view==='network'&&focused?.closest('.geo-card')?(focused.dataset.code|| (focused.matches('.geo-side select')?'select':null)):null,p=new URLSearchParams({view});for(const k of dim)if($(k).value)p.set(k,$(k).value);for(const k of ['date_axis','start','end','mode','anomaly','dep','agency','all_history'])if($(k).value)p.set(k,$(k).value);status('Calcul…');lastNetwork=null;$('detailgrid').replaceChildren();$('kpis').replaceChildren();try{validateDateOrder();let d=await analysisRequest('/api/detail?'+p,id);if(d&&id===seq){drawDetail(d);oiInstallExpand($('detailgrid'));oiFinishBriefRoute();if(focusMap&&document.activeElement===document.body){let node=[...document.querySelectorAll('.geo-dept')].find(x=>x.dataset.code===focusMap&&x.getAttribute('aria-disabled')==='false');(node||document.querySelector('.geo-side select'))?.focus({preventScroll:true})}}}catch(e){if(id===seq){if(e.code==='GENERATION_CHANGED')await syncGeneration();else status(e.message,true)}}}
 $('helpguide').onclick=()=>{let d=$('daily-guide');d.open=true;d.scrollIntoView({block:'start'});d.querySelector('summary').focus({preventScroll:true})};$('togglefilters').onclick=()=>{let a=$('advancedfilters');a.hidden=!a.hidden;$('togglefilters').setAttribute('aria-expanded',String(!a.hidden));$('togglefilters').textContent=a.hidden?'Période et dates':'Masquer les dates'};
 function validateDateOrder(){if($('start').value&&$('end').value&&$('start').value>$('end').value)throw Error('La date de début est postérieure à la date de fin. Corriger la période.');}
 function explainRounding(d){if(d.neutral>0&&!d.global_incoherent&&pct(d.initial_pct)===pct(d.final_pct)){let tile=[...$('kpis').children].find(x=>x.querySelector('.label')?.textContent==='OTIF final');if(tile){let info=el('small','Écart inférieur à la précision affichée.');info.className='rounding-note';tile.append(info);tile.querySelector('b').title='Initial '+d.initial_pct+' % · Final '+d.final_pct+' %';}}}
@@ -581,13 +581,26 @@ function oiParetoChart(target,ranked,total,rows){
 function oiInsertPrimary(g,p){const warning=g.querySelector(':scope > .notice');if(warning)warning.after(p);else g.prepend(p)}
 
 function oiSearchText(s){return String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('fr').trim()}
-function oiSelectRows(rows,kind,order,query){
+function oiWeekMonday(w){
+ const m=/^(\d{4})-S(\d{2})$/.exec(w);if(!m)return NaN;
+ const jan=new Date(Date.UTC(+m[1],0,4));return jan.getTime()-((jan.getUTCDay()+6)%7)*86400000+(+m[2]-1)*604800000
+}
+function oiLongestStreak(values,weeks){
+ let run=0,best=0,previous=NaN;
+ for(let i=0;i<weeks.length;i++){
+  const day=oiWeekMonday(weeks[i]);if(!(values[i]>0)||!Number.isFinite(day)){run=0;previous=NaN;continue}
+  run=day-previous===604800000?run+1:1;best=Math.max(best,run);previous=day
+ }
+ return best
+}
+function oiSelectRows(rows,kind,order,query,weeks=[]){
  const q=oiSearchText(query),label=r=>oiSearchText(kind==='sender'?r[0]+' '+r[5]:r[0]+' '+r[1]);
  const count=r=>kind==='sender'?r[3]:r[2].reduce((a,v)=>a+v,0);
  const frequency=r=>r[2].filter(v=>v>0).length;
- const picked=rows.filter(r=>(!q||label(r).includes(q))&&(kind!=='calendar'||order!=='recurrence'||q||frequency(r)>=2));
+ const streaks=new Map();if(kind==='calendar'&&order==='consecutive')for(const r of rows)streaks.set(r,oiLongestStreak(r[2],weeks));
+ const picked=rows.filter(r=>(!q||label(r).includes(q))&&(kind!=='calendar'||q||(order==='recurrence'?frequency(r)>=2:order==='consecutive'?streaks.get(r)>=2:true)));
  return picked.sort((a,b)=>{
-  const main=kind==='sender'&&order==='rate'?(b[4]-a[4]):kind==='calendar'&&order==='recurrence'?(frequency(b)-frequency(a)):count(b)-count(a);
+  const main=kind==='sender'&&order==='rate'?(b[4]-a[4]):kind==='calendar'&&order==='recurrence'?(frequency(b)-frequency(a)):kind==='calendar'&&order==='consecutive'?streaks.get(b)-streaks.get(a):count(b)-count(a);
   return main||count(b)-count(a)||(kind==='sender'?b[1]-a[1]:frequency(b)-frequency(a))||label(a).localeCompare(label(b),'fr')||String(a[0]).localeCompare(String(b[0]),'fr')
  });
 }
@@ -605,7 +618,7 @@ function oiRankingControls(kind,options,placeholder,onchange){
  prev.onclick=()=>{clearTimeout(timer);page=Math.max(0,page-1);notify()};
  next.onclick=()=>{clearTimeout(timer);page++;notify()};
  root.append(order,search,paging);
- return {root,update:(n,size,p,total)=>{page=p;prev.disabled=!p;next.disabled=(p+1)*size>=n;prev.hidden=next.hidden=n<=size;info.textContent=n?fmt(p*size+1)+'–'+fmt(Math.min(n,(p+1)*size))+' / '+fmt(n)+(n!==total?' · '+fmt(total)+' au total':''):'Aucun résultat';},notify}
+ return {root,order,update:(n,size,p,total)=>{page=p;prev.disabled=!p;next.disabled=(p+1)*size>=n;prev.hidden=next.hidden=n<=size;info.textContent=n?fmt(p*size+1)+'–'+fmt(Math.min(n,(p+1)*size))+' / '+fmt(n)+(n!==total?' · '+fmt(total)+' au total':''):'Aucun résultat';},notify}
 }
 function oiSenderMatrix(g,d){
  const c=el('article');c.className='panel wide oi-sender-matrix';c.append(el('h2','Volume × taux de KO restants'));
@@ -618,8 +631,8 @@ function oiSenderMatrix(g,d){
  const items=ranked.slice(p*40,(p+1)*40);controls.update(ranked.length,40,p,all.length);body.replaceChildren();
  if(!items.length){body.append(el('p','Aucun expéditeur correspondant dans ce périmètre.'));return}
   const plot=svg('svg',{class:'oi-sender-chart',viewBox:'0 0 650 280',role:'group','aria-label':'Expéditeurs par positions éligibles et taux de KO'});
- const max=Math.max(4,4*Math.ceil(Math.max(...items.map(r=>r[1]))/4)),maxKo=Math.max(1,...items.map(r=>r[3]));
- const overall=d.eligible?100*d.remaining/d.eligible:null,top=Math.max(5,...items.map(r=>r[4]),overall||0);
+ const max=Math.max(4,4*Math.ceil(all.reduce((m,r)=>Math.max(m,r[1]),0)/4)),maxKo=all.reduce((m,r)=>Math.max(m,r[3]),1);
+ const overall=d.eligible?100*d.remaining/d.eligible:null,top=all.reduce((m,r)=>Math.max(m,r[4]),Math.max(5,overall||0));
  const ymax=Math.min(100,Math.ceil(top/5)*5);
  const x=v=>52+v/max*546,y=v=>235-v/ymax*195;
  for(let i=0;i<=4;i++){const rate=ymax*i/4,vol=max*i/4;plot.append(svg('line',{x1:52,x2:598,y1:y(rate),y2:y(rate),stroke:'#d7e3e8'}),svg('text',{x:46,y:y(rate)+4,'text-anchor':'end'},rate.toLocaleString('fr-FR',{maximumFractionDigits:1})+'%'),svg('text',{x:x(vol),y:253,'text-anchor':'middle'},fmt(Math.round(vol))))}
@@ -660,27 +673,39 @@ function oiRecurrenceCalendar(g,d){
  const panel=el('article');panel.className='panel wide oi-recurrence-calendar';panel.append(el('h2','Récurrence hebdomadaire des destinataires'));
  const data=d.recurrence_calendar||{weeks:[],rows:[]};
  const hint=el('p','12 dernières semaines actives · KO initiaux. Récurrence : au moins 2 semaines avec KO. Recherche : tous les destinataires touchés sur la fenêtre.');hint.className='hint';panel.append(hint);
- const bodyPanel=el('div');const controls=oiRankingControls('calendar',[['recurrence','Nombre de semaines avec KO'],['volume','Nombre de KO']], 'Rechercher un destinataire',render);
+ const bodyPanel=el('div');const controls=oiRankingControls('calendar',[['recurrence','Nombre de semaines avec KO'],['consecutive','Semaines consécutives avec KO'],['volume','Nombre de KO']], 'Rechercher un destinataire',render);
  panel.append(controls.root,bodyPanel);
  function render(order,query,page){
- const ranked=oiSelectRows(data.rows,'calendar',order,query),p=Math.min(page,Math.max(0,Math.ceil(ranked.length/12)-1));
+ const ranked=oiSelectRows(data.rows,'calendar',order,query,data.weeks),p=Math.min(page,Math.max(0,Math.ceil(ranked.length/12)-1));
  const items=ranked.slice(p*12,(p+1)*12);controls.update(ranked.length,12,p,data.rows.length);bodyPanel.replaceChildren();
  if(!items.length){bodyPanel.append(el('p','Aucun destinataire correspondant sur les semaines affichées.'));return}
   const wrap=el('div');wrap.className='oi-recurrence-wrap';wrap.tabIndex=0;wrap.setAttribute('role','region');wrap.setAttribute('aria-label','Calendrier des KO initiaux, défilement horizontal');
  const table=el('table');table.className='oi-recurrence-table';const head=el('thead'),hr=el('tr');hr.append(el('th','Destinataire'));for(const week of data.weeks){const th=el('th',week);th.scope='col';hr.append(th)}head.append(hr);table.append(head);
  const body=el('tbody'),read=el('p','Sélectionnez une cellule pour afficher le volume exact.');read.className='oi-recurrence-read';read.setAttribute('aria-live','polite');
- const max=Math.max(1,...items.flatMap(r=>r[2]));
+ const max=data.rows.reduce((m,r)=>r[2].reduce((n,v)=>Math.max(n,v),m),1);
  for(const [id,name,values] of items){const tr=el('tr'),th=el('th',name+' · '+id);th.scope='row';tr.append(th);values.forEach((v,i)=>{const td=el('td'),b=el('button',fmt(v));b.type='button';b.className='oi-heat-cell';b.dataset.level=String(v===0?0:Math.min(3,Math.ceil(3*v/max)));b.dataset.count=String(v);b.dataset.week=data.weeks[i];const label=name+' · '+id+' · '+data.weeks[i]+' · '+fmt(v)+' KO initiaux';b.setAttribute('aria-label',label);b.onclick=()=>read.textContent=label;b.onfocus=()=>read.textContent=label;td.append(b);tr.append(td)});body.append(tr)}
- table.append(body);wrap.append(table);const legend=el('div');legend.className='oi-heat-legend';legend.append(el('span','0 KO'));for(const color of ['#e8eef1','#b2d8d1','#59a99b','#176e62']){const i=el('i');i.style.background=color;legend.append(i)}legend.append(el('span','Max affiché : '+fmt(max)+' KO'));bodyPanel.append(wrap,legend,read);
+ table.append(body);wrap.append(table);const legend=el('div');legend.className='oi-heat-legend';legend.append(el('span','0 KO'));for(const color of ['#e8eef1','#b2d8d1','#59a99b','#176e62']){const i=el('i');i.style.background=color;legend.append(i)}legend.append(el('span','Max de la fenêtre : '+fmt(max)+' KO'));bodyPanel.append(wrap,legend,read);
 
  }
- controls.notify();
+ if(oiBriefTarget==='recurrence')controls.order.value='consecutive';controls.notify();
  const chart=g.querySelector('#detailtrend')?.closest('article');if(chart)chart.after(panel);else g.append(panel)
 }
 
 
 
 /* V1.1 — brief decision cards, each with a documented denominator and a route to detail. */
+let oiBriefTarget=null;
+function oiBriefNavigate(target){
+ oiBriefTarget=target;
+ if(target==='recurrence'||target==='trend'){$('all_history').value='0';navigate('history')}
+ else navigate('pilot')
+}
+function oiFinishBriefRoute(){
+ if(!oiBriefTarget)return;
+ const target=oiBriefTarget;oiBriefTarget=null;
+ const node=target==='recurrence'?document.querySelector('.oi-recurrence-calendar'):target==='trend'?$('detailgrid').querySelector('#detailtrend')?.closest('article'):document.querySelector('.oi-sender-matrix');
+ if(node)node.scrollIntoView({block:'start',behavior:'auto'})
+}
 function oiDecisionCards(d){
  const root=$('priorityline');root.replaceChildren();
  const data=d.decision;if(!data||!d.eligible)return;
@@ -694,16 +719,16 @@ function oiDecisionCards(d){
  if(x&&!d.global_incoherent&&!d.incoherent&&x.final_ok){
   const rates=x.final_ok.map((n,i)=>100*n/x.eligible[i]),delta=rates[1]-rates[0];
   const val=(delta>0?'+':'')+delta.toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2})+' pts';
-  card('OTIF final · variation observée',val,x.months.join(' → ')+' · '+fmt(x.eligible[0])+' / '+fmt(x.eligible[1])+' positions. Couverture non garantie.',()=>navigate('history'),delta<0?'negative':delta>0?'positive':'')
+  card('OTIF final · variation observée',val,x.months[0]+' : '+pct(rates[0])+' ('+fmt(x.eligible[0])+') → '+x.months[1]+' : '+pct(rates[1])+' ('+fmt(x.eligible[1])+'). Couverture non garantie.',()=>oiBriefNavigate('trend'),delta<0?'negative':delta>0?'positive':'')
  }else if(d.global_incoherent){
   card('OTIF final non valide',fmt(d.global_incoherent)+' incohérence(s)','Contrôler les qualifications dans Excel.',()=>navigate('diagnostic'),'negative')
  }else{
-  card('Évolution OTIF','Non comparable','Deux mois consécutifs renseignés nécessaires.',()=>navigate('history'))
+  card('Évolution OTIF','Non comparable','Deux mois consécutifs renseignés nécessaires.',()=>oiBriefNavigate('trend'))
  }
  const a=data.concentration;
- card('Concentration expéditeurs',a.total?pct(100*a.ko/a.total):'—',fmt(a.ko)+' / '+fmt(a.total)+' KO restants · '+fmt(a.count)+' premiers',()=>navigate('pilot'));
+ card('Concentration expéditeurs',a.total?pct(100*a.ko/a.total):'—',fmt(a.ko)+' / '+fmt(a.total)+' KO restants · '+fmt(a.count)+' premiers',()=>oiBriefNavigate('sender'));
  const p=data.persistence;
- card('Anomalies persistantes',fmt(p.count)+' destinataire(s)',p.count?'Série maximale : '+fmt(p.longest)+' semaines consécutives avec KO initiaux. Fenêtre : '+p.weeks[0]+' → '+p.weeks.at(-1):'Aucune série de deux semaines consécutives observée.',()=>navigate('history'));
+ card('Anomalies persistantes',fmt(p.count)+' destinataire(s)',p.count?'Série maximale : '+fmt(p.longest)+' semaines consécutives avec KO initiaux. Fenêtre : '+p.weeks[0]+' → '+p.weeks.at(-1):'Aucune série de deux semaines consécutives observée.',()=>oiBriefNavigate('recurrence'));
  if(d.to_qualify>0)card('Qualifications à compléter',fmt(d.to_qualify),fmt(d.initial_ko)+' KO initiaux dans le périmètre.',()=>{oiResetKoFocus();$('search').value='';$('qfilter').value='À qualifier';navigate('ko')});
  root.append(grid)
 }

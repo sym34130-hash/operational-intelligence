@@ -1,7 +1,7 @@
 import {readFileSync} from 'node:fs';
 const html=readFileSync(new URL('./site/factu/index.html',import.meta.url),'utf8');
 const a=html.indexOf('function oiSearchText'),b=html.indexOf('function oiRankingControls',a);
-const {oiSelectRows}=new Function(html.slice(a,b)+'return {oiSelectRows}')();
+const {oiSelectRows,oiLongestStreak}=new Function(html.slice(a,b)+'return {oiSelectRows,oiLongestStreak}')();
 let count=0;function ck(name,ok){if(!ok)throw Error(name);console.log('PASS',name);count++}
 const senders=Array.from({length:60},(_,i)=>['Expéditeur '+i,1000,60-i,60-i,(60-i)/10,'E'+i]);
 senders.push(['Petit expéditeur',1,1,1,100,'PETIT'],['Conforme',20,0,0,0,'ZERO']);
@@ -18,4 +18,7 @@ ck('volume ranking includes single week',oiSelectRows(rows,'calendar','volume','
 ck('search outside recurrence default',oiSelectRows(rows,'calendar','recurrence','D100')[0][0]==='D100');
 ck('no arbitrary cap in data selection',oiSelectRows(rows,'calendar','volume','').length===17);
 ck('no results explicit',oiSelectRows(rows,'calendar','volume','absent').length===0);
+ck('consecutive year rollover',oiLongestStreak([1,1,1],['2025-S52','2026-S01','2026-S03'])===2);
+ck('calendar gap breaks streak',oiLongestStreak([1,1],['2026-S01','2026-S03'])===1);
+ck('consecutive ranking excludes gapped recurrence',oiSelectRows([['A','A',[1,0,1]],['B','B',[1,1,0]]],'calendar','consecutive','',['2026-S01','2026-S02','2026-S04']).map(r=>r[0]).join(',')==='B');
 console.log('TOTAL',count);

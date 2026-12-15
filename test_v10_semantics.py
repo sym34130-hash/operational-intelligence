@@ -17,7 +17,7 @@ old_views=old_module('old_views','site/factu/factu_views.py')
 old_engine=old_module('old_engine','site/factu/browser_engine.py')
 old_engine.detail=old_views.detail
 def clean(d):
-    return {k:v for k,v in d.items() if k not in ('compute_ms','recurrence_calendar','sender_matrix','cache_hit','generation')}
+    return {k:v for k,v in d.items() if k not in ('compute_ms','recurrence_calendar','sender_matrix','decision','cache_hit','generation')}
 def main():
     checks=[]
     def check(name,condition=True):

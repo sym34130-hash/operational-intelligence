@@ -163,6 +163,9 @@ def run(source=None,reference=None):
                     page.locator('.oi-brief-card').filter(has_text='Concentration expéditeurs').click();ready();expect(page.locator('.oi-sender-matrix')).to_be_visible();totals()
                     check('Decision brief counts and route to sender matrix')
                     nav('menu')
+                    page.locator('.oi-brief-card').filter(has_text='Anomalies persistantes').click();ready();expect(page.get_by_role('combobox',name='Classement destinataires')).to_have_value('consecutive');expect(page.locator('.oi-recurrence-table tbody tr')).to_have_count(1);totals()
+                    check('Decision brief preserves scope and selects consecutive-week ranking')
+                    nav('menu')
                     page.locator('.oi-brief-card').filter(has_text='Qualifications à compléter').click();ready();expect(page.locator('#qfilter')).to_have_value('À qualifier');expect(page.locator('#koCount')).to_contain_text('1 KO');totals()
                     page.locator('#reset').click();ready();nav('menu');check('Decision brief opens exact qualification filter')
                     for width in (1440,390,320):
