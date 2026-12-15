@@ -176,14 +176,51 @@ def parse_ko_context(raw,model):
     if dest is not None and (not isinstance(dest,list) or len(dest)!=5 or any(not isinstance(v,str) for v in dest)):raise ValueError('Destinataire invalide')
     return (d['mode'],d['anomaly'],d['dep'],d['agency'],tuple(dest) if dest else ())
 
-def summarize(model,filters,axis='client',page=1,search='',qfilter='all',include_ko=True,date_axis='pickup',start='',end='',ko_context=None):
+def decision_insights(monthly,senders,recipients,active_weeks,remaining,invalid):
+    """Descriptive projections, not alerts or business rules."""
+    months=sorted((m,a) for m,a in monthly.items() if m and a[0]>0)
+    comparison=None
+    if len(months)>=2:
+        (m1,a),(m2,b)=months[-2:]
+        try:
+            d1=dt.date.fromisoformat(m1+'-01');d2=dt.date.fromisoformat(m2+'-01')
+            adjacent=(d2.year*12+d2.month)-(d1.year*12+d1.month)==1
+        except ValueError:adjacent=False
+        if adjacent:
+            comparison={'months':[m1,m2],'eligible':[a[0],b[0]],'initial_ok':[a[0]-a[1],b[0]-b[1]],'final_ok':None if invalid else [a[0]-a[2],b[0]-b[2]]}
+    top=sorted(senders.items(),key=lambda r:(-r[1],r[0]))[:5]
+    weeks=sorted(active_weeks)[-12:]
+    def monday(w):
+        try:return dt.date.fromisocalendar(int(w[:4]),int(w[6:]),1)
+        except (ValueError,TypeError):return None
+    dates={w:monday(w) for w in weeks}
+    streaks=[]
+    for (did,name),observed in recipients.items():
+        prev=None;run=best=0
+        for w in weeks:
+            day=dates[w]
+            if w not in observed or day is None:
+                run=0;prev=None;continue
+            run=run+1 if prev is not None and (day-prev).days==7 else 1
+            prev=day;best=max(best,run)
+        if best>=2:streaks.append((best,did,name))
+    streaks.sort(key=lambda r:(-r[0],r[1],r[2]))
+    return {'comparison':comparison,'concentration':{'count':len(top),'ko':sum(r[1] for r in top),'total':remaining},'persistence':{'weeks':weeks,'count':len(streaks),'longest':streaks[0][0] if streaks else 0,'leader':list(streaks[0][1:]) if streaks else None}}
+
+def summarize(model,filters,axis='client',page=1,search='',qfilter='all',include_ko=True,date_axis='pickup',start='',end='',ko_context=None,insights=False):
     t=time.perf_counter(); facts=model['facts'];g=collections.defaultdict(lambda:[0,0,0]);monthly=collections.defaultdict(lambda:[0,0,0]); reasons=collections.defaultdict(lambda:[0,0]); controls=collections.Counter(); resp=collections.Counter();actions=collections.Counter(); pending=eligible=ok=neutral=matched=0; selected=[]; total=0
+    senders=collections.Counter();recipients=collections.defaultdict(set);active_weeks=set()
     for k,f in facts.items():
         if any(f[d]!=v for d,v in filters.items() if v) or not in_dates(f,date_axis,start,end):continue
         total+=1
         if f['state']=='PENDING':pending+=1;continue
         eligible+=1; ok+=int(f['state']==1);neutral+=f['neutral'];ko_flag=int(f['state']==0); rem=ko_flag-f['neutral']
         for arr in (g[f[axis]],monthly[f['month']]):arr[0]+=1;arr[1]+=ko_flag;arr[2]+=rem
+        if insights:
+            week,_,_,_,did,dname,_,sid=f['extra']
+            active_weeks.add(week)
+            if rem:senders[sid]+=rem
+            if ko_flag:recipients[(did,dname)].add(week)
         if not ko_flag:continue
         controls[f['control']]+=1; reasons[f['motif']][0]+=1; reasons[f['motif']][1]+=rem
         row=model['ko'][k];resp[text(row[9]) if f['control']=='OK' else f['control']]+=1
@@ -194,7 +231,10 @@ def summarize(model,filters,axis='client',page=1,search='',qfilter='all',include
             if (page-1)*50<=matched<page*50:selected.append(row)
             matched+=1
     initial_ko=eligible-ok; ranked=sorted(g.items(),key=lambda x:(-x[1][2],x[0]))[:12]
-    return {'positions':total,'eligible':eligible,'pending':pending,'initial_ok':ok,'initial_ko':initial_ko,'neutral':neutral,'remaining':initial_ko-neutral,'initial_pct':100*ok/eligible if eligible else None,'final_pct':100*(ok+neutral)/eligible if eligible and not controls['INCOHÉRENT'] and not model.get('global',{}).get('incoherent',0) else None,'incoherent':controls['INCOHÉRENT'],'global_incoherent':model.get('global',{}).get('incoherent',controls['INCOHÉRENT']),'to_qualify':controls['À qualifier'],'qualified':controls['OK'],'ranked':ranked,'monthly':sorted(monthly.items()),'motifs':sorted(reasons.items(),key=lambda x:(-x[1][1],x[0])),'responsibilities':resp,'actions':actions,'ko_total':matched,'ko_rows':selected,'ko_page':page,'compute_ms':round(1000*(time.perf_counter()-t),2)}
+    result={'positions':total,'eligible':eligible,'pending':pending,'initial_ok':ok,'initial_ko':initial_ko,'neutral':neutral,'remaining':initial_ko-neutral,'initial_pct':100*ok/eligible if eligible else None,'final_pct':100*(ok+neutral)/eligible if eligible and not controls['INCOHÉRENT'] and not model.get('global',{}).get('incoherent',0) else None,'incoherent':controls['INCOHÉRENT'],'global_incoherent':model.get('global',{}).get('incoherent',controls['INCOHÉRENT']),'to_qualify':controls['À qualifier'],'qualified':controls['OK'],'ranked':ranked,'monthly':sorted(monthly.items()),'motifs':sorted(reasons.items(),key=lambda x:(-x[1][1],x[0])),'responsibilities':resp,'actions':actions,'ko_total':matched,'ko_rows':selected,'ko_page':page,'compute_ms':round(1000*(time.perf_counter()-t),2)}
+    if insights:result['decision']=decision_insights(monthly,senders,recipients,active_weeks,result['remaining'],result['global_incoherent'] or result['incoherent'])
+    result['compute_ms']=round(1000*(time.perf_counter()-t),2)
+    return result
 
 def cached(m,cache_key,compute):
     with lock:
@@ -237,7 +277,7 @@ class BrowserAPI:
             try:
                 fs={d:q.get(d,[''])[0] for d in DIMENSIONS};axis=q.get('axis',['client'])[0];page=int(q.get('page',['1'])[0]);search=q.get('search',[''])[0];qf=q.get('qfilter',['all'])[0]
                 if axis not in ('client','sender','agency','group') or not 1<=page<=100000 or len(search)>200 or qf not in ('all','OK','INCOHÉRENT','À qualifier') or any(v and v not in m['options'][d] for d,v in fs.items()):raise ValueError()
-                ax,start,end=date_filters(q);focus=parse_ko_context(q.get('ko_context',[''])[0],m);args=(axis,page,search,qf,True,ax,start,end,focus);return self.send_analysis(m,cached(m,('scope',tuple(fs.items()),args),lambda:summarize(m,fs,*args)))
+                ax,start,end=date_filters(q);focus=parse_ko_context(q.get('ko_context',[''])[0],m);args=(axis,page,search,qf,True,ax,start,end,focus,q.get('insights',['0'])[0]=='1');return self.send_analysis(m,cached(m,('scope',tuple(fs.items()),args),lambda:summarize(m,fs,*args)))
             except ValueError:return self.send(400,{'error':'Filtre non reconnu'})
         return self.send(404,{'error':'Introuvable'})
 
