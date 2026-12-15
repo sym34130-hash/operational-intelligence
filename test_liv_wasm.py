@@ -1,7 +1,7 @@
 """HTTPS browser recipe on synthetic data only. Positive fixture uses an isolated copy with a synthetic reference digest; production digest is tested unchanged first."""
 import os,hashlib,subprocess,tempfile,shutil,json,time
 from pathlib import Path
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, expect
 from synthetic_liv import build
 ROOT=Path(__file__).resolve().parent
 PROD='e5a2db4acb721e6c12e872047e1d20a8c9b55b497ef7b943f43562d6f2801c95'
@@ -20,22 +20,24 @@ with tempfile.TemporaryDirectory() as td, sync_playwright() as pw:
   try:
    origin=server.stdout.readline().strip();assert origin.startswith('https://localhost:');requests.clear()
    ctx=browser.new_context(ignore_https_errors=True,viewport={'width':1440,'height':1000});page=ctx.new_page();page.on('pageerror',lambda e:errors.append(str(e)));page.on('request',lambda r:requests.append((r.method,r.url)))
-   page.goto(origin+'/liv/');ck('protected Liv route',page.url==origin+'/login');page.locator('input[type=password]').fill(password);page.locator('input[type=password]').press('Enter');page.wait_for_url(origin+'/');page.locator('a[href="/liv/"]').click();page.wait_for_function("!document.getElementById('livLoad').disabled")
+   page.goto(origin+'/liv/');ck('protected Liv route',page.url==origin+'/login');page.locator('input[type=password]').fill(password);page.locator('input[type=password]').press('Enter');page.wait_for_url(origin+'/');page.locator('a[href="/liv/"]').click();expect(page.locator('#livLoad')).to_be_enabled(timeout=600000)
    def load(f,config=None):
     page.locator('#livFile').set_input_files(str(f))
     if config:page.locator('#livConfig').set_input_files(str(config))
-    page.locator('#livLoad').click();page.wait_for_function("!document.getElementById('livLoad').disabled && (document.getElementById('livStatus').textContent.startsWith('Import refusé') || !document.getElementById('livHost').hidden)",timeout=600000)
+    page.locator('#livLoad').click();expect(page.locator('#livLoad')).to_be_enabled(timeout=600000)
+    if positive: expect(page.locator('#livHost')).to_be_visible(timeout=600000)
+    else: expect(page.locator('#livStatus')).to_contain_text('Référentiel privé Liv non reconnu',timeout=600000)
    load(fixture,cfg)
    if not positive:
     ck('exact production rejects unauthorized reference',page.locator('#livStatus').inner_text().startswith('Import refusé') and 'non reconnu' in page.locator('#livStatus').inner_text());ck('no result on rejected first import',page.locator('#livHost').is_hidden());ctx.close();return
-   state=lambda:page.evaluate('window.__livTest');s=state()['stats'];ck('actual WASM synthetic counts',s['n']==expected['eligible'] and s['ko']==expected['ko'] and s['remaining']==expected['remaining']);print('MEASURE',json.dumps(page.evaluate('window.__livImportMetrics')),flush=True)
+   state=lambda:page.evaluate('() => window.__livTest');s=state()['stats'];ck('actual WASM synthetic counts',s['n']==expected['eligible'] and s['ko']==expected['ko'] and s['remaining']==expected['remaining']);print('MEASURE',json.dumps(page.evaluate('() => window.__livImportMetrics')),flush=True)
    for name in ['dist','diag','net','history','data','home']:
     page.locator('[data-page='+name+']').click();ck('view '+name,state()['page']==name and state()['stats']==s)
    page.locator('[data-page=dist]').click();ck('matrix page 1',page.locator('[data-matrix-key]').count()==10);page.locator('#matrixNext').click();ck('matrix page 2',page.locator('[data-matrix-key]').count()==5);page.locator('#matrixPrev').click();ck('matrix returns to page 1',page.locator('[data-matrix-key]').count()==10)
-   page.locator('#livReopen').click();load(bad);ck('invalid import preserves valid state',state()['stats']==s and 'Import refusé' in page.locator('#livNotice').inner_text());page.locator('#livReopen').click();load(fixture);ck('identical file cache',state()['stats']==s and 'identique' in page.locator('#livNotice').inner_text());page.reload();page.wait_for_function('window.__livTest && window.__livImportMetrics?.restored',timeout=600000);ck('encrypted tab restoration',state()['stats']==s)
+   page.locator('#livReopen').click();load(bad);ck('invalid import preserves valid state',state()['stats']==s and 'Import refusé' in page.locator('#livNotice').inner_text());page.locator('#livReopen').click();load(fixture);ck('identical file cache',state()['stats']==s and 'identique' in page.locator('#livNotice').inner_text());page.reload();expect(page.locator('#livNotice')).to_contain_text('session restaurée',timeout=600000);expect(page.locator('#livLoad')).to_be_enabled(timeout=600000);ck('encrypted tab restoration',state()['stats']==s)
    page.locator('#livReopen').click()
    with page.expect_navigation():page.locator('#livClear').click()
-   page.wait_for_function("!document.getElementById('livLoad').disabled");ck('cache clear',page.locator('#livHost').is_hidden());page.goto(origin+'/');ck('three independent modules',all(page.locator('a[href="/'+m+'/"]').count()==1 for m in ['liv','factu','driver']));ck('same-origin reads, no workbook POST',all(u.startswith(origin+'/') and (m in ('GET','HEAD') or u.endswith('/api/login')) for m,u in requests));ctx.close()
+   expect(page.locator('#livLoad')).to_be_enabled(timeout=600000);ck('cache clear',page.locator('#livHost').is_hidden());page.goto(origin+'/');ck('three independent modules',all(page.locator('a[href="/'+m+'/"]').count()==1 for m in ['liv','factu','driver']));ck('same-origin reads, no workbook POST',all(u.startswith(origin+'/') and (m in ('GET','HEAD') or u.endswith('/api/login')) for m,u in requests));ctx.close()
   finally:server.terminate();server.wait(timeout=10)
  run(ROOT,False)
  testroot=tmp/'isolated';testroot.mkdir();shutil.copytree(ROOT/'site',testroot/'site');shutil.copy(ROOT/'server.mjs',testroot/'server.mjs');shutil.copy(ROOT/'test_e2e_server.mjs',testroot/'test_e2e_server.mjs')
