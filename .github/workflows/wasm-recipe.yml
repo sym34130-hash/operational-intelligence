@@ -1,0 +1,23 @@
+name: Factu V0.8 real WASM recipe
+on:
+  push:
+    branches: [v0.8-performance-candidate]
+permissions:
+  contents: read
+jobs:
+  e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: npm install --ignore-scripts --no-audit --no-fund && npm run build && npm test
+      - run: node test_visual_lot1.mjs && node test_visual_lot2.mjs
+      - name: Install Chromium test tooling
+        run: |
+          python3 -m venv /tmp/oi-venv
+          /tmp/oi-venv/bin/pip install --disable-pip-version-check playwright==1.57.0
+          /tmp/oi-venv/bin/python -m playwright install --with-deps chromium
+      - name: Production code plus actual WASM and local encrypted cache
+        run: /tmp/oi-venv/bin/python test_e2e_wasm.py
