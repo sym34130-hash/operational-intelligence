@@ -13,7 +13,9 @@ jobs:
         with:
           persist-credentials: false
       - name: Synthetic checks and syntax
-        run: node test_visual_lot1.mjs
+        run: |
+          node test_visual_lot1.mjs
+          node test_visual_lot2.mjs
       - name: Install Chromium test tooling
         run: |
           python3 -m venv /tmp/oi-visual-venv
