@@ -2,7 +2,7 @@
 
 ## Identités et périmètre métier
 - Grain OTIF : position selon les règles Excel validées ; doublons selon le moteur existant. Ne pas modifier les seuils, règles ni qualifications.
-- Récurrence : couple code + libellé destinataire, KO initiaux, fenêtre des 12 dernières semaines éligibles actives. Un code partagé peut représenter plusieurs libellés ; ni le code seul, ni le nom seul ne sont une preuve d'identité réelle. Ne pas fusionner sans validation métier. Les constats de persistance utilisent les semaines ISO consécutives, avec interruption en cas de trou. La matrice conserve tous les expéditeurs éligibles ; pages de 40 ; calendrier pages de 12.
+- Récurrence : couple code + libellé destinataire, KO initiaux, fenêtre des 12 dernières semaines éligibles actives. Un code partagé peut représenter plusieurs libellés ; ni le code seul, ni le nom seul ne sont une preuve d'identité réelle. Ne pas fusionner sans validation métier. Les constats de persistance utilisent les semaines ISO consécutives, avec interruption en cas de trou. La matrice conserve tous les expéditeurs éligibles ; pages de 10 ; calendrier pages de 12.
 - Excel reste l'outil d'édition ; le site est en lecture seule. La date de fraîcheur et le périmètre doivent rester visibles.
 
 ## Test automatisé de référence

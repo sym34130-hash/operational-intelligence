@@ -1,7 +1,7 @@
 name: Factu — regression and real WASM recipe
 on:
   push:
-    branches: [v0.8-performance-candidate, v0.9-premium-candidate, v0.9.1-nav-contrast, v1.0-ux-candidate, v1.1-intelligence-candidate, v1.1.1-certification-candidate]
+    branches: [v0.8-performance-candidate, v0.9-premium-candidate, v0.9.1-nav-contrast, v1.0-ux-candidate, v1.1-intelligence-candidate, v1.1.1-certification-candidate, v1.1.2-matrix-readability]
 permissions:
   contents: read
 jobs:

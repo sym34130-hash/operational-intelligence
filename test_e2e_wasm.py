@@ -100,7 +100,11 @@ def run(source=None,reference=None,report=None,screenshots=None):
                     expect(page.locator('.oi-sender-chart circle[data-ko]')).to_have_count(2)
                     point=page.locator('.oi-sender-chart circle[data-ko]').first
                     expect(point).to_have_attribute('data-volume','3');expect(point).to_have_attribute('data-ko','1')
-                    page.get_by_role('combobox',name='Expéditeur de la matrice').select_option('0')
+                    expect(page.locator('.oi-sender-row')).to_have_count(2)
+                    page.locator('.oi-sender-row').nth(1).click();expect(page.locator('.oi-sender-row').nth(1)).to_have_attribute('aria-pressed','true')
+                    page.locator('.oi-sender-row').first.click();expect(page.locator('.oi-sender-row').first).to_have_attribute('aria-pressed','true')
+                    expect(page.locator('.oi-sender-marker.selected')).to_have_count(1)
+                    check('Numbered matrix legend selects overlapping actors independently')
                     expect(page.locator('.oi-sender-read')).to_contain_text('1 KO restants');expect(page.locator('.oi-sender-read')).to_contain_text('33,33 %')
                     page.get_by_role('button',name='Explorer l’expéditeur',exact=True).click();expect(page.locator('#oi-drill')).to_be_visible();page.locator('#oi-drill-close').click()
                     check('Matrix exact volume and rate, investigation available')
