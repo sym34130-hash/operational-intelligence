@@ -27,4 +27,19 @@ jobs:
           /tmp/oi-venv/bin/pip install --disable-pip-version-check playwright==1.57.0
           /tmp/oi-venv/bin/python -m playwright install --with-deps chromium
       - name: Production code plus actual WASM and local encrypted cache
-        run: /tmp/oi-venv/bin/python test_e2e_wasm.py
+        run: /tmp/oi-venv/bin/python test_e2e_wasm.py --screenshots /tmp/oi-synthetic-screens
+      - name: Exercise local acceptance mode with synthetic reference
+        run: |
+          python3 -c "from pathlib import Path; from synthetic_factu import build; build(Path('/tmp/oi-acceptance.xlsb'))"
+          python3 -c "import json,hashlib; from pathlib import Path; p=Path('/tmp/oi-acceptance.xlsb'); Path('/tmp/oi-acceptance-ref.json').write_text(json.dumps({'eligible':6,'remaining':2,'sha256':hashlib.sha256(p.read_bytes()).hexdigest(),'scopes':[{'field':'client','value':'CA | Client A','eligible':3,'remaining':1}]}))"
+          /tmp/oi-venv/bin/python test_e2e_wasm.py --local-workbook /tmp/oi-acceptance.xlsb --local-reference /tmp/oi-acceptance-ref.json --report /tmp/oi-acceptance-result.json
+          cat /tmp/oi-acceptance-result.json
+      - name: Publish strictly synthetic acceptance evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: factu-v111-synthetic-visuals-and-recipe
+          path: |
+            /tmp/oi-synthetic-screens/*.png
+            /tmp/oi-acceptance-result.json
+          if-no-files-found: error
+          retention-days: 7

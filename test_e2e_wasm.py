@@ -8,7 +8,10 @@ from synthetic_factu import build
 ROOT=Path(__file__).resolve().parent
 def sha(p):
     with open(p,'rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
-def run(source=None,reference=None,report=None):
+def run(source=None,reference=None,report=None,screenshots=None):
+    if screenshots:
+        if source:raise ValueError('Screenshots restricted to synthetic fixture')
+        screenshots=Path(screenshots);screenshots.mkdir(parents=True,exist_ok=False)
     if source and not reference:raise ValueError('Provide a local audit JSON with eligible and remaining counts')
     expected=json.loads(Path(reference).read_text(encoding='utf-8')) if source else {'eligible':6,'remaining':2}
     if report and (Path(report).exists() or (source and Path(report).resolve()==Path(source).resolve())):raise ValueError('Report must be a new local file')
@@ -183,6 +186,12 @@ def run(source=None,reference=None,report=None):
                         for v in ('menu','pilot','diagnostic','network','history','ko'):
                             nav(v);check(f'No horizontal page overflow {v} {width}px',page.evaluate('document.documentElement.scrollWidth <= innerWidth+1'))
 
+                    if screenshots:
+                        for width in (1440,390):
+                            page.set_viewport_size({'width':width,'height':900})
+                            for v in ('menu','pilot','diagnostic','network','history','ko'):
+                                nav(v);page.evaluate('scrollTo(0,0)');page.screenshot(path=str(screenshots/f'{v}-{width}.png'),animations='disabled')
+                        check('Synthetic visual evidence captured for six screens at two widths')
                     # Actual computed colors, not merely CSS declarations.
                     for width in (1440,390,320):
                         page.set_viewport_size({'width':width,'height':900})
@@ -252,4 +261,4 @@ def run(source=None,reference=None,report=None):
         finally:
             proc.terminate();proc.wait(timeout=10)
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('--local-workbook');p.add_argument('--local-reference');p.add_argument('--report');a=p.parse_args();run(a.local_workbook,a.local_reference,a.report)
+    p=argparse.ArgumentParser();p.add_argument('--local-workbook');p.add_argument('--local-reference');p.add_argument('--report');p.add_argument('--screenshots');a=p.parse_args();run(a.local_workbook,a.local_reference,a.report,a.screenshots)
