@@ -30,7 +30,7 @@ GROUPS={}
 EXPECTED_GROUP_HASH='e5a2db4acb721e6c12e872047e1d20a8c9b55b497ef7b943f43562d6f2801c95'
 def configure_groups(raw):
  global GROUPS
- need(hashlib.sha256(raw).hexdigest()==EXPECTED_GROUP_HASH,'Référentiel Liv non reconnu : sélectionner le référentiel privé validé.')
+ need(hashlib.sha256(raw).hexdigest()==EXPECTED_GROUP_HASH,'Référentiel Liv intégré non reconnu : utiliser le classeur Liv validé.')
  entries=json.loads(raw)
  need(isinstance(entries,list) and all(isinstance(a,list) and len(a)==4 and all(isinstance(v,str) for v in a) for a in entries),'Référentiel invalide')
  groups={tuple(a[:3]):a[3] for a in entries}
