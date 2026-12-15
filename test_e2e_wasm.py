@@ -8,7 +8,11 @@ from synthetic_factu import build
 ROOT=Path(__file__).resolve().parent
 def sha(p):
     with open(p,'rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
-def run(source=None):
+def run(source=None,reference=None):
+    if source and not reference:raise ValueError('Provide a local audit JSON with eligible and remaining counts')
+    expected=json.loads(Path(reference).read_text(encoding='utf-8')) if source else {'eligible':6,'remaining':2}
+    def display_count(key):return format(int(expected[key]),',').replace(',',' ')
+
     with tempfile.TemporaryDirectory(prefix='oi-e2e-') as tmp:
         tmp=Path(tmp);good=Path(source).resolve() if source else tmp/'synthetic.xlsb'
         if not source:build(good)
@@ -47,8 +51,8 @@ def run(source=None):
                 def kpi(name,value):
                     expect(page.locator('#kpis .kpi').filter(has_text=name).locator('b')).to_have_text(value,timeout=10000)
                 def totals():
-                    kpi('Positions éligibles','339 355' if source else '6')
-                    kpi('KO restants','51 446' if source else '2')
+                    kpi('Positions éligibles',display_count('eligible'))
+                    kpi('KO restants',display_count('remaining'))
                 def nav(v):page.locator(f'[data-view="{v}"]').click();ready()
                 t=time.perf_counter();page.locator('#oi-file').set_input_files(str(good));ready();timings['import_s']=round(time.perf_counter()-t,3)
                 # NBSP in Intl number formatting is normalized by Playwright's text matcher.
@@ -72,4 +76,4 @@ def run(source=None):
         finally:
             proc.terminate();proc.wait(timeout=10)
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('--local-workbook');a=p.parse_args();run(a.local_workbook)
+    p=argparse.ArgumentParser();p.add_argument('--local-workbook');p.add_argument('--local-reference');a=p.parse_args();run(a.local_workbook,a.local_reference)
