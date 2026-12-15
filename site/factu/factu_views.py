@@ -99,4 +99,8 @@ def detail(model,filters,view,mode='remaining',anomaly='',dep='',agency='',date_
         out.update(network_initial=net_i,network_remaining=net_r,selected=net_i if mode=='initial' else net_r,focus_n=focus_n,focus_ko=focus_ko,detail_n=detail_n,detail_ko=detail_ko,zones=netrows(zones),departments=netrows(deps),agencies=netrows(agencies),destinations=netrows(destpos),destination_count=len(destpos))
     elif view=='history':
         out.update(days=sorted(days.items()),months=sorted(periods.items()),weeks=sorted(weeks.items()),motifs=sorted([[k,sum(v.values()),len(v)] for k,v in histmot.items()],key=lambda r:(-r[1],r[0])),recurrence=sorted([[k[0],k[1],next(iter(cities[k])) if len(cities[k])==1 else 'Plusieurs localités',len(v),sum(v.values())] for k,v in rec.items() if len(v)>=2],key=lambda r:(-r[3],-r[4],r[0],r[1])),recurrence_count=sum(len(v)>=2 for v in rec.values()))
+        # Additive projection only: reuse the existing KO initial recurrence counts.
+        calendar_weeks=sorted(weeks)[-12:]
+        calendar_rows=[[r[0],r[1],[rec[(r[0],r[1])].get(w,0) for w in calendar_weeks]] for r in out['recurrence'][:12]]
+        out['recurrence_calendar']={'weeks':calendar_weeks,'rows':calendar_rows}
     out['compute_ms']=round((time.perf_counter()-t)*1000,2);return out
