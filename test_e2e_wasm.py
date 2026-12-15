@@ -105,9 +105,33 @@ def run(source=None,reference=None,report=None,screenshots=None):
                     page.locator('.oi-sender-row').first.click();expect(page.locator('.oi-sender-row').first).to_have_attribute('aria-pressed','true')
                     expect(page.locator('.oi-sender-marker.selected')).to_have_count(1)
                     check('Numbered matrix legend selects overlapping actors independently')
+                    point=page.locator('.oi-sender-chart circle[data-ko]').first
+                    point.focus();expect(point).to_be_focused();check('Matrix marker preserves keyboard focus')
+                    page.locator('.oi-sender-row').first.click()
                     expect(page.locator('.oi-sender-read')).to_contain_text('1 KO restants');expect(page.locator('.oi-sender-read')).to_contain_text('33,33 %')
                     page.get_by_role('button',name='Explorer l’expéditeur',exact=True).click();expect(page.locator('#oi-drill')).to_be_visible();page.locator('#oi-drill-close').click()
                     check('Matrix exact volume and rate, investigation available')
+                    # Isolated rendered matrix with 62 fictitious actors, not a modified workbook.
+                    page.evaluate("""() => {
+                      const host=document.createElement('div');host.id='oi-test-matrix';document.querySelector('main').append(host);
+                      const rows=Array.from({length:60},(_,i)=>['Acteur '+i,1000,60-i,60-i,(60-i)/10,'TEST'+i]);
+                      rows.push(['Petit',1,1,1,100,'PETIT'],['Conforme',20,0,0,0,'ZERO']);
+                      oiSenderMatrix(host,{sender_matrix:rows,eligible:60021,remaining:1831});
+                    }""")
+                    isolated=page.locator('#oi-test-matrix')
+                    expect(isolated.locator('.oi-sender-row')).to_have_count(10)
+                    expect(isolated.locator('circle[data-ko]')).to_have_count(10)
+                    expect(isolated.locator('.oi-ranking-paging span')).to_contain_text('1–10 / 62')
+                    isolated.get_by_role('button',name='Suivant',exact=True).click()
+                    expect(isolated.locator('.oi-ranking-paging span')).to_contain_text('11–20 / 62')
+                    expect(isolated.locator('.oi-sender-row').first).to_contain_text('Acteur 10')
+                    isolated.get_by_role('combobox',name='Classement expéditeurs').select_option('rate')
+                    expect(isolated.locator('.oi-sender-row').first).to_contain_text('Petit')
+                    isolated.get_by_role('searchbox').fill('ZERO')
+                    expect(isolated.locator('.oi-sender-row')).to_have_count(1)
+                    expect(isolated.locator('.oi-sender-row')).to_contain_text('Conforme')
+                    page.evaluate("document.getElementById('oi-test-matrix').remove()")
+                    check('Rendered matrix limits ten, pages and searches all 62 actors')
                     nav('diagnostic');expect(page.locator('.oi-diagnostic-group')).to_have_count(3)
                     expect(page.locator('.oi-diagnostic-inner article.panel')).to_have_count(8)
                     check('Diagnostic grouped without removing eight source panels')

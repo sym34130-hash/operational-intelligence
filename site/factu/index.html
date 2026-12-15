@@ -643,7 +643,7 @@ function oiRankingControls(kind,options,placeholder,onchange){
 function oiSenderMatrix(g,d){
  const c=el('article');c.className='panel wide oi-sender-matrix';c.append(el('h2','Volume × taux de KO restants'));
  const all=(d.sender_matrix||[]).filter(r=>r[1]>0&&Number.isFinite(r[4]));
- const hint=el('p','10 expéditeurs par page · taille des bulles : KO restants · ligne : taux du périmètre. Recherche sur tous les expéditeurs.');hint.className='hint';c.append(hint);
+ const hint=el('p','10 expéditeurs par page · repères numérotés · taille : KO restants · ligne : taux du périmètre.');hint.className='hint';c.append(hint);
  const body=el('div');const controls=oiRankingControls('sender',[['volume','Nombre de KO'],['rate','Taux de KO']], 'Rechercher un expéditeur',render);
  c.append(controls.root,body);
  function render(order,query,page){
@@ -662,9 +662,9 @@ function oiSenderMatrix(g,d){
  const control=el('div');control.className='oi-matrix-actions';const list=el('div');list.className='oi-sender-list';list.setAttribute('aria-label','Expéditeurs affichés');let selected=-1;const dots=[],buttons=[];
  const drill=el('button','Explorer l’expéditeur');drill.type='button';drill.className='secondary';drill.disabled=true;
  const available=r=>hasOption('sender',r[0])&&all.filter(a=>a[0]===r[0]).length===1;
- function choose(i){const r=items[i];selected=i;read.textContent=r[0]+' · '+fmt(r[1])+' positions · '+fmt(r[3])+' KO restants · '+pct(r[4]);drill.disabled=!available(r);dots.forEach((g,j)=>g.classList.toggle('selected',j===i));buttons.forEach((b,j)=>b.setAttribute('aria-pressed',String(j===i)));if(dots[i])plot.append(dots[i])}
+ function choose(i){const r=items[i];selected=i;read.textContent=r[0]+' · '+fmt(r[1])+' positions · '+fmt(r[3])+' KO restants · '+pct(r[4]);drill.disabled=!available(r);dots.forEach((g,j)=>g.classList.toggle('selected',j===i));buttons.forEach((b,j)=>b.setAttribute('aria-pressed',String(j===i)));if(dots[i]&&!dots[i].contains(document.activeElement))plot.append(dots[i])}
  items.forEach((r,i)=>{
-  const rank=p*size+i+1,radius=7+4*Math.sqrt(r[3]/maxKo);const label=r[0]+' · '+fmt(r[1])+' positions · '+fmt(r[3])+' KO restants · '+pct(r[4]);
+  const rank=i+1,radius=7+4*Math.sqrt(r[3]/maxKo);const label=r[0]+' · '+fmt(r[1])+' positions · '+fmt(r[3])+' KO restants · '+pct(r[4]);
   const dot=svg('circle',{cx:x(r[1]),cy:y(r[4]),r:radius,fill:'#245d91','fill-opacity':.76,stroke:'#fff','stroke-width':1.5,class:'oi-point',role:'button',tabindex:0,'aria-label':label,'data-volume':r[1],'data-ko':r[3],'data-rate':r[4]});
   dot.append(svg('title',{},label));dot.onclick=()=>choose(i);dot.onfocus=()=>choose(i);dot.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();choose(i)}};
   const marker=svg('g',{class:'oi-sender-marker'});marker.append(dot,svg('text',{x:x(r[1]),y:y(r[4])+3,'text-anchor':'middle',class:'oi-sender-number','pointer-events':'none'},String(rank)));dots.push(marker);plot.append(marker);
