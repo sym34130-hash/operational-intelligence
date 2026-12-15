@@ -154,7 +154,29 @@ def load_model(path, progress=None):
     result['network_options']={'anomaly':sorted({'Motif : '+f['motif'] for f in facts.values() if f['state']==0}|{'Code : '+('OK (KO OTIF)' if f['code']=='OK' else f['code']) for f in facts.values() if f['state']==0}),'dep':sorted({f['extra'][3] for f in facts.values() if f['state'] in (0,1)}),'agency':sorted({f['agency'] for f in facts.values() if f['state'] in (0,1)})}
     return result
 
-def summarize(model,filters,axis='client',page=1,search='',qfilter='all',include_ko=True,date_axis='pickup',start='',end=''):
+def ko_context_match(f,context):
+    if not context:return True
+    mode,anomaly,dep,agency,destination=context
+    if mode=='remaining' and f['neutral']:return False
+    code='OK (KO OTIF)' if f['code']=='OK' else f['code']
+    if anomaly and anomaly not in ('Motif : '+f['motif'],'Code : '+code):return False
+    if agency and f['agency']!=agency:return False
+    _,_,_,department,did,dname,city,_=f['extra']
+    if dep and department!=dep:return False
+    return not destination or destination==(did,dname,department,city,f['agency'])
+
+def parse_ko_context(raw,model):
+    if not raw:return None
+    d=json.loads(raw)
+    if not isinstance(d,dict) or set(d)!=set(('mode','anomaly','dep','agency','destination')):raise ValueError('Focus invalide')
+    if d['mode'] not in ('initial','remaining'):raise ValueError('Mode invalide')
+    for k in ('anomaly','dep','agency'):
+        if not isinstance(d[k],str) or (d[k] and d[k] not in model['network_options'][k]):raise ValueError('Focus invalide')
+    dest=d['destination']
+    if dest is not None and (not isinstance(dest,list) or len(dest)!=5 or any(not isinstance(v,str) for v in dest)):raise ValueError('Destinataire invalide')
+    return (d['mode'],d['anomaly'],d['dep'],d['agency'],tuple(dest) if dest else ())
+
+def summarize(model,filters,axis='client',page=1,search='',qfilter='all',include_ko=True,date_axis='pickup',start='',end='',ko_context=None):
     t=time.perf_counter(); facts=model['facts'];g=collections.defaultdict(lambda:[0,0,0]);monthly=collections.defaultdict(lambda:[0,0,0]); reasons=collections.defaultdict(lambda:[0,0]); controls=collections.Counter(); resp=collections.Counter();actions=collections.Counter(); pending=eligible=ok=neutral=matched=0; selected=[]; total=0
     for k,f in facts.items():
         if any(f[d]!=v for d,v in filters.items() if v) or not in_dates(f,date_axis,start,end):continue
@@ -168,7 +190,7 @@ def summarize(model,filters,axis='client',page=1,search='',qfilter='all',include
         if text(row[15]) or text(row[16]):actions['Avec action']+=1
         if text(row[17]):actions[text(row[17])]+=1
         if text(row[18]):actions['Retrace '+text(row[18])]+=1
-        if include_ko and (qfilter=='all' or f['control']==qfilter) and (not search or any(search.casefold() in text(v).casefold() for v in row)):
+        if include_ko and ko_context_match(f,ko_context) and (qfilter=='all' or f['control']==qfilter) and (not search or any(search.casefold() in text(v).casefold() for v in row)):
             if (page-1)*50<=matched<page*50:selected.append(row)
             matched+=1
     initial_ko=eligible-ok; ranked=sorted(g.items(),key=lambda x:(-x[1][2],x[0]))[:12]
@@ -215,7 +237,7 @@ class BrowserAPI:
             try:
                 fs={d:q.get(d,[''])[0] for d in DIMENSIONS};axis=q.get('axis',['client'])[0];page=int(q.get('page',['1'])[0]);search=q.get('search',[''])[0];qf=q.get('qfilter',['all'])[0]
                 if axis not in ('client','sender','agency','group') or not 1<=page<=100000 or len(search)>200 or qf not in ('all','OK','INCOHÉRENT','À qualifier') or any(v and v not in m['options'][d] for d,v in fs.items()):raise ValueError()
-                ax,start,end=date_filters(q);args=(axis,page,search,qf,True,ax,start,end);return self.send_analysis(m,cached(m,('scope',tuple(fs.items()),args),lambda:summarize(m,fs,*args)))
+                ax,start,end=date_filters(q);focus=parse_ko_context(q.get('ko_context',[''])[0],m);args=(axis,page,search,qf,True,ax,start,end,focus);return self.send_analysis(m,cached(m,('scope',tuple(fs.items()),args),lambda:summarize(m,fs,*args)))
             except ValueError:return self.send(400,{'error':'Filtre non reconnu'})
         return self.send(404,{'error':'Introuvable'})
 
