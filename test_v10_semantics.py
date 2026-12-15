@@ -17,7 +17,7 @@ old_views=old_module('old_views','site/factu/factu_views.py')
 old_engine=old_module('old_engine','site/factu/browser_engine.py')
 old_engine.detail=old_views.detail
 def clean(d):
-    return {k:v for k,v in d.items() if k not in ('compute_ms','recurrence_calendar','cache_hit','generation')}
+    return {k:v for k,v in d.items() if k not in ('compute_ms','recurrence_calendar','sender_matrix','cache_hit','generation')}
 def main():
     checks=[]
     def check(name,condition=True):
@@ -44,8 +44,11 @@ def main():
                 ko=summarize(m,{},ko_context=parse_ko_context(json.dumps(focus),m))
                 check('Recipient exact tuple '+str(dst[:5]),ko['ko_total']==dst[6])
         h=detail(m,{},'history')['recurrence_calendar']
-        check('Exact independent weekly calendar',h=={'weeks':['2026-S02','2026-S03','2026-S06'],'rows':[['DA','Destinataire A',[1,1,0]]]})
-        check('Filtered calendar',detail(m,{'month':'2026-02'},'history')['recurrence_calendar']['rows']==[])
+        check('Exact independent weekly calendar',h=={'weeks':['2026-S02','2026-S03','2026-S06'],'rows':[['DA','Destinataire A',[1,1,0]],['DB','Destinataire B',[0,0,1]]]})
+        check('Filtered calendar',detail(m,{'month':'2026-02'},'history')['recurrence_calendar']['rows']==[['DB','Destinataire B',[1]]])
+        matrix=detail(m,{},'pilot')['sender_matrix']
+        check('Matrix aggregate includes all eligible senders',sum(r[1] for r in matrix)==6 and sum(r[3] for r in matrix)==2)
+        check('Zero KO sender retained in filtered matrix',detail(m,{'week':'2026-S03'},'pilot')['sender_matrix'][0][3]==0)
         api=BrowserAPI();api.model=m
         for bad in ('{','[]','{"mode":"remaining"}',json.dumps({'mode':'remaining','dep':'FR999','agency':'','anomaly':'','destination':None})):
             status,_=api.request('/api/scope?'+urlencode({'generation':m['generation'],'ko_context':bad}))

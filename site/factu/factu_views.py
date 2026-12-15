@@ -85,6 +85,8 @@ def detail(model,filters,view,mode='remaining',anomaly='',dep='',agency='',date_
     if view=='pilot':
         ranking=sorted(([next(iter(ship_names[k])) if len(ship_names[k])==1 else k+' · Plusieurs libellés',*a,rate(a[2],a[0])] for k,a in ship.items() if a[2]),key=lambda a:(-a[3],a[0]))
         out.update(pilot=dict(pilot),sender_rank=ranking,sender_count=len(ranking),top6_pct=rate(sum(a[3] for a in ranking[:6]),initial-neutral))
+        # All eligible senders, including those with no remaining KO; legacy ranking unchanged.
+        out['sender_matrix']=sorted(([next(iter(ship_names[k])) if len(ship_names[k])==1 else k+' · Plusieurs libellés',*a,rate(a[2],a[0]),k] for k,a in ship.items()),key=lambda r:(-r[3],r[0],r[5]))
     elif view=='diagnostic':
         catalog=model.get('action_catalog',[]);known={i for i,_,_ in catalog};cats=[(i,label,active) for i,label,active in catalog]+[(0,'Non catégorisé','')]+[(i,'ID '+str(i)+' non reconnu','') for i in sorted(set(matrix)-known-{0})]
         labels=('Client','STEF Agen','Réseau','À qualifier','INCOHÉRENT')
@@ -101,6 +103,11 @@ def detail(model,filters,view,mode='remaining',anomaly='',dep='',agency='',date_
         out.update(days=sorted(days.items()),months=sorted(periods.items()),weeks=sorted(weeks.items()),motifs=sorted([[k,sum(v.values()),len(v)] for k,v in histmot.items()],key=lambda r:(-r[1],r[0])),recurrence=sorted([[k[0],k[1],next(iter(cities[k])) if len(cities[k])==1 else 'Plusieurs localités',len(v),sum(v.values())] for k,v in rec.items() if len(v)>=2],key=lambda r:(-r[3],-r[4],r[0],r[1])),recurrence_count=sum(len(v)>=2 for v in rec.values()))
         # Additive projection only: reuse the existing KO initial recurrence counts.
         calendar_weeks=sorted(weeks)[-12:]
-        calendar_rows=[[r[0],r[1],[rec[(r[0],r[1])].get(w,0) for w in calendar_weeks]] for r in out['recurrence'][:12]]
+        # Search/ranking operates over the displayed window, not the historical top 12.
+        calendar_rows=[]
+        for (did,dname),counts in rec.items():
+            values=[counts.get(w,0) for w in calendar_weeks]
+            if any(values):calendar_rows.append([did,dname,values])
+        calendar_rows.sort(key=lambda r:(-sum(v>0 for v in r[2]),-sum(r[2]),r[0],r[1]))
         out['recurrence_calendar']={'weeks':calendar_weeks,'rows':calendar_rows}
     out['compute_ms']=round((time.perf_counter()-t)*1000,2);return out

@@ -1,0 +1,21 @@
+import {readFileSync} from 'node:fs';
+const html=readFileSync(new URL('./site/factu/index.html',import.meta.url),'utf8');
+const a=html.indexOf('function oiSearchText'),b=html.indexOf('function oiRankingControls',a);
+const {oiSelectRows}=new Function(html.slice(a,b)+'return {oiSelectRows}')();
+let count=0;function ck(name,ok){if(!ok)throw Error(name);console.log('PASS',name);count++}
+const senders=Array.from({length:60},(_,i)=>['Expéditeur '+i,1000,60-i,60-i,(60-i)/10,'E'+i]);
+senders.push(['Petit expéditeur',1,1,1,100,'PETIT'],['Conforme',20,0,0,0,'ZERO']);
+ck('volume ranking excludes low-volume rate leader from first 40',!oiSelectRows(senders,'sender','volume','').slice(0,40).some(r=>r[5]==='PETIT'));
+ck('rate ranking reveals rate leader',oiSelectRows(senders,'sender','rate','')[0][5]==='PETIT');
+ck('search outside first 40',oiSelectRows(senders,'sender','volume','E59')[0][5]==='E59');
+ck('search zero KO',oiSelectRows(senders,'sender','rate','ZERO')[0][3]===0);
+ck('accent insensitive',oiSelectRows(senders,'sender','volume','petit expediteur').length===1);
+ck('all eligible senders retained',oiSelectRows(senders,'sender','volume','').length===62);
+const rows=Array.from({length:15},(_,i)=>['D'+i,'Destinataire '+i,[1,1,0]]);
+rows.push(['D100','Ponctuel',[0,0,50]],['D101','Récurrent',[1,1,1]]);
+ck('recurrence sorted over displayed weeks',oiSelectRows(rows,'calendar','recurrence','')[0][0]==='D101');
+ck('volume ranking includes single week',oiSelectRows(rows,'calendar','volume','')[0][0]==='D100');
+ck('search outside recurrence default',oiSelectRows(rows,'calendar','recurrence','D100')[0][0]==='D100');
+ck('no arbitrary cap in data selection',oiSelectRows(rows,'calendar','volume','').length===17);
+ck('no results explicit',oiSelectRows(rows,'calendar','volume','absent').length===0);
+console.log('TOTAL',count);
