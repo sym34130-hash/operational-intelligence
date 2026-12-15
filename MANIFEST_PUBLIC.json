@@ -1,0 +1,20 @@
+{
+  "server.mjs": "e866625066d35c958356abee4df75f7cf320cf71eb3212707351ec25f2f3549d",
+  "package.json": "c061528460ee1e451302d4f2318caee8aff5aa982fc5311e743b8a82e7510566",
+  "build_runtime.mjs": "62e750d266ffbee731589151dc53f4b80f615ffccfec541ff027f59770c0c6f1",
+  "render.yaml": "781a950b86b00c23aaa3eb8a6e85d0c621e01811f45848796661ffbfd41d9b70",
+  ".gitignore": "44229998c6aef9ffba1da6ff6e7fae473c97dc9420ebfc23b9cdb5e55d468ac0",
+  "test_server.mjs": "15306c5aa271036f9abc8250c4efbce1d44028ba7affadde69c0439dc0af8949",
+  "README_DEPLOIEMENT.md": "525841d939afbf4862f8c8951c8fde7934385533a321c52b815e477e31ebd230",
+  "site/portal.js": "3ac82230522c43bc567b980598bcda4921ba1d3967ab449bc762e61200d1854e",
+  "site/login.html": "7e8df30c15f5a282c6413ec2bc79282a31c7f27bfd8af52c83c5fd154e2afd53",
+  "site/session_cache.js": "426fcf2631ab4b0fe7a711b65142947625fb9ffda2d45ec307a76f091ed05c09",
+  "site/index.html": "d9eb12a98189db5a80b31b15e7562bb2a9359f3d82b504582b89c26b63eb30ea",
+  "site/driver/index.html": "3d4f1d5d1d009ae33d5231826606b8d36a046a3a2921c09fb12f05657ce3b105",
+  "site/factu/factu_views.py": "b1fdfbb0207e15f53ce6f8cd10da3a034b8334ff4e228429ceb340b79006f848",
+  "site/factu/session.js": "4b6e4a9aaf4da97cbadb8ffb8a356a844f88c79ed49b6a8157d7f9e8324796a5",
+  "site/factu/factu_import.py": "35fc8d39203e380c935e50e818975d294dc219ff4f59cebe88456af2846f82be",
+  "site/factu/browser_engine.py": "e888ffdd34430967a113176e99b0be731af720b7a75701fda8cc041bc2294d9d",
+  "site/factu/worker.js": "c13e267a9ebb00610dec1c279883dff1f1965571f828a25f4dd683ac28b98872",
+  "site/factu/index.html": "f18acc1bb6baff535af4c9e60e4240e40186849addca191ad5ddd19b9331c31d"
+}

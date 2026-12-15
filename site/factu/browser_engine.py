@@ -1,0 +1,244 @@
+import argparse, collections, datetime as dt, hashlib, json, math, os, threading, time, urllib.parse, sys, traceback, uuid
+
+from pathlib import Path
+
+from factu_import import XLSB,key,text,number,cached_status,expected_aw,qualification
+
+from factu_views import extras,registry,detail,in_dates,action_catalog
+
+ROOT=Path(__file__).resolve().parent
+
+DIMENSIONS=('group','client','sender','month','week','year')
+
+KO_FIELDS=(9,10,11,15,16,17,18,19)
+
+LITE_MARKER = "FCC-FACTU-LITE-NEUF-1"
+
+def same_source_value(a,b):
+    if a in (None, "") and b in (None, ""):
+        return True
+    if number(a) and number(b):
+        return abs(a-b) <= 1e-9
+    return type(a) is type(b) and a == b
+
+def lite_metadata(x):
+    rows=dict(x.rows('Traitement KO',columns={21,23,25,26,27},max_row=17))
+    if rows.get(1,{}).get(21)!=LITE_MARKER:
+        raise ValueError('Format Excel Lite non reconnu')
+    if rows.get(2,{}).get(21)!='PRET':
+        raise ValueError('Excel Lite non actualisé ; lancer Actualiser KO et enregistrer')
+    services=[text(rows.get(i,{}).get(23)) for i in range(2,11)]
+    if len(set(s.casefold() for s in services))!=9 or not all(s and s==s.strip() for s in services):
+        raise ValueError('Référentiel services Excel Lite invalide')
+    catalog=[]
+    for i in range(1,17):
+        r=rows.get(i+1,{})
+        if r.get(25)!=i:
+            raise ValueError('Catalogue actions Excel Lite invalide')
+        label=text(r.get(26)); active=text(r.get(27))
+        if label:
+            catalog.append((i,label,active))
+    if len({v[1] for v in catalog})!=len(catalog):
+        raise ValueError('Libellés du catalogue ambigus')
+    counts=[rows.get(i,{}).get(21) for i in (4,5)]
+    if any(not number(n) or n<0 or int(n)!=n for n in counts):
+        raise ValueError('Volumes de synchronisation Excel Lite invalides')
+    return services,catalog,tuple(map(int,counts))
+
+def lite_actions(ko,catalog):
+    ids={label:i for i,label,_ in catalog}; out={}
+    for k,row in ko.items():
+        label,action,typ,retrace=map(text,(row[15],row[16],row[17],row[18]))
+        if typ not in ('','MT','MP') or retrace not in ('','Oui','Non') or (not typ and retrace):
+            raise ValueError('Registre actions Excel Lite incohérent (MT/MP ou Retrace)')
+        aid=ids.get(label,0)
+        if action.strip() or aid or typ or retrace or text(row[19]):
+            out[k]=(bool(action.strip() or aid),typ,retrace,aid)
+    return out
+
+def lite_expected_fields(raw):
+    a=[raw[i] for i in (29,16,20,21,24,26,9,42,43)]
+    a[7]=text(a[7]) or 'Non renseigné'
+    motif=text(a[8]);a[8]='Non typée' if not motif or motif.casefold()=='aucun' else motif
+    return a
+
+def load_model(path, progress=None):
+    progress = progress or (lambda stage: None)
+    progress("Vérification du fichier enregistré")
+    start=time.perf_counter(); path=Path(path); before=hashlib.file_digest(path.open('rb'),'sha256').hexdigest(); facts={}; ko={}; raw=0; duplicates=0; max_date=None
+    with XLSB(path) as x:
+        lite=set(x.sheets)=={'BDDfactu','Traitement KO'}
+        expected_ko={}; snapshots={}
+        if lite:
+            services,catalog,sync_counts=lite_metadata(x)
+        else:
+            menu=dict(x.rows('Menu',max_row=27)); services=[text(menu.get(i,{}).get(10)) for i in range(19,28)]
+            if len(set(services))!=9 or not all(services):raise ValueError('Référentiel services illisible')
+        selected={1,2,5,9,10,11,12,13,15,16,24,26,29,33,42,43,44,45,46,47,48}
+        # Read all A:AX values to detect nonempty rows without an ID, and all required source validations.
+        progress('Lecture et contrôle de BDDfactu')
+        for row,r in x.rows('BDDfactu'):
+            if row==1:
+                headers=[r.get(c) for c in range(56)]
+                if headers[29]!='N° Position' or headers[48]!='Nb Pos. OTIF' or any(not isinstance(h,str) or not h for h in headers) or len(set(headers))!=56:raise ValueError('Schéma BDD non reconnu')
+                continue
+            if not any(v not in (None,'') for c,v in r.items() if c<50):continue
+            raw+=1; k=key(r.get(29));duplicates+=int(k in facts)
+            if any(isinstance(v,dict) for c,v in r.items() if c<50):raise ValueError('Erreur Excel source')
+            status=cached_status(r); calc=expected_aw(r)
+            if status=='INVALID' or status!=calc:raise ValueError('Statut AW divergent ou non valide ; actualiser Excel')
+            if not number(r.get(33)) or not 0<r[33]<2958466:raise ValueError('Date enlèvement non valide')
+            d=dt.date(1899,12,30)+dt.timedelta(days=int(r[33]));month=f'{d.year:04d}-{d.month:02d}'
+            if status in (0,1):
+                if r.get(5)!='0058' or not number(r.get(44)) or r[44]!=1 or any(not number(r.get(c)) or r[c] not in (0,1) for c in (45,46,47)) or any(not isinstance(r.get(c),str) or not r[c] for c in (11,13,15)) or any(r.get(c) is not None and not isinstance(r.get(c),str) for c in (9,20)) or r.get(2)!=d.year*100+d.month:raise ValueError('Source éligible hors contrôles métier observés')
+                jan=dt.date(d.year,1,1);week=1+((d-jan).days+(jan.weekday()+1)%7)//7
+                if r.get(1) not in (d.isocalendar().week,week):raise ValueError('Semaine source non valide')
+                if status==1 and text(r.get(42))!='OK':raise ValueError('Émargement source non conforme')
+            if lite:
+                if status==0:
+                    expected_ko[k]=tuple(r.get(c) for c in range(50))
+                else:
+                    expected_ko.pop(k,None)
+            max_date=max(d,max_date) if max_date else d
+            motif=text(r.get(43));motif='Non typée' if not motif or motif.casefold()=='aucun' else motif
+            facts[k]={'id':r[29],'state':status,'group':text(r.get(13)),'client':f'{text(r.get(12))} | {text(r.get(11))}','sender':f'{text(r.get(16))} | {text(r.get(15))}','month':month,'agency':text(r.get(9)) or 'Non renseigné','motif':motif,'code':text(r.get(42)) or 'Non renseigné','date':d.isoformat(),'neutral':0,'control':'','day':r.get(45),'hour':r.get(46),'week':f'{d.isocalendar().year}-S{d.isocalendar().week:02d}','year':str(d.year),'extra':extras(r,d)}
+        if not facts:raise ValueError('BDD vide')
+        if not lite:
+            marker=dict(x.rows('Traitement KO',columns={23},max_row=3))
+            if marker.get(1,{}).get(23)!='FCC-KO-K1-1' or marker.get(2,{}).get(23)!='PRET':raise ValueError('Traitement KO non prêt ; ouvrir, appliquer et enregistrer dans Excel')
+        progress("Lecture et rapprochement du Traitement KO")
+        kh=None
+        for row,r in x.rows('Traitement KO',columns=(set(range(20))|set(range(52,102))) if lite else None):
+            if lite and row>=7 and r.get(81) not in (None,''):
+                sk=key(r[81]);
+                if sk in snapshots:raise ValueError('Instantané KO Excel Lite dupliqué')
+                snapshots[sk]=tuple(r.get(c) for c in range(52,102))
+            if row==6:
+                kh=[r.get(c) for c in range(20)]
+                if not all(isinstance(h,str) and h for h in kh) or len(set(kh))!=20 or kh[0]!='N° Position':raise ValueError('Schéma Traitement KO non reconnu')
+                continue
+            if row<7 or not any(v not in (None,'') for c,v in r.items() if c<20):continue
+            k=key(r.get(0))
+            if k in ko or k not in facts or facts[k]['state']!=0 or facts[k]['id']!=r.get(0):raise ValueError('Clé KO absente, orpheline ou dupliquée')
+            if any(isinstance(v,dict) for c,v in r.items() if c<20):raise ValueError('Erreur Excel dans Traitement KO')
+            if lite:
+                raw_ko=expected_ko[k]
+                if any(not same_source_value(r.get(i),v) for i,v in enumerate(lite_expected_fields(raw_ko))):
+                    raise ValueError('Détail KO Excel Lite obsolète ; actualiser les KO')
+            control,neutral=qualification(r,services)
+            if text(r.get(12))!=control or r.get(13)!=neutral:raise ValueError('Contrôle ou neutralisation non publié dans Excel')
+            facts[k]['neutral']=neutral;facts[k]['control']=control
+            ko[k]=[r.get(c) for c in range(20)]
+        if kh is None or sum(f['state']==0 for f in facts.values())!=len(ko):raise ValueError('KO manquants ; actualiser Excel')
+        progress("Vérification de la synchronisation et des qualifications")
+        freshness={}
+        if lite:
+            if (raw,len(ko))!=sync_counts:
+                raise ValueError('Volumes Excel Lite modifiés depuis la dernière synchronisation')
+            if set(snapshots)!=set(expected_ko):
+                raise ValueError('Instantané de synchronisation Excel Lite incomplet')
+            for k,raw_ko in expected_ko.items():
+                if any(not same_source_value(a,b) for a,b in zip(raw_ko,snapshots[k])):
+                    raise ValueError('Source KO modifiée depuis la synchronisation Excel Lite ; Actualiser KO')
+            action_registry=lite_actions(ko,catalog)
+        else:
+            action_registry=registry(x);catalog=action_catalog(x)
+            for name in ('Diagnostic','Pilote','Impact réseau','Historique','__FACTU_MOTEUR'):
+                rr=dict(x.rows(name,max_row=15));freshness[name]=any(isinstance(v,str) and any(t in v.upper() for t in ('OBSOLET','NON VALIDE','INDISPONIBLE','A ACTUALISER')) for r in rr.values() for v in r.values())
+    after=hashlib.file_digest(path.open('rb'),'sha256').hexdigest()
+    if before!=after:raise ValueError('Classeur modifié pendant la lecture. Enregistrer et relancer.')
+    progress("Préparation des indicateurs et filtres")
+    opts={d:sorted({f[d] for f in facts.values()}) for d in DIMENSIONS}
+    result={'facts':facts,'ko':ko,'registry':action_registry,'action_catalog':catalog,'headers':kh,'options':opts,'source':path.name,'source_sha256':before,'raw':raw,'duplicates':duplicates,'last_pickup':max_date.isoformat(),'stale_views':freshness,'import_seconds':round(time.perf_counter()-start,3),'loaded_at':dt.datetime.now().astimezone().isoformat(timespec='seconds')}
+    result['global']=summarize(result,{},'client',1,'','all',False)
+    result['network_options']={'anomaly':sorted({'Motif : '+f['motif'] for f in facts.values() if f['state']==0}|{'Code : '+('OK (KO OTIF)' if f['code']=='OK' else f['code']) for f in facts.values() if f['state']==0}),'dep':sorted({f['extra'][3] for f in facts.values() if f['state'] in (0,1)}),'agency':sorted({f['agency'] for f in facts.values() if f['state'] in (0,1)})}
+    return result
+
+def summarize(model,filters,axis='client',page=1,search='',qfilter='all',include_ko=True,date_axis='pickup',start='',end=''):
+    t=time.perf_counter(); facts=model['facts'];g=collections.defaultdict(lambda:[0,0,0]);monthly=collections.defaultdict(lambda:[0,0,0]); reasons=collections.defaultdict(lambda:[0,0]); controls=collections.Counter(); resp=collections.Counter();actions=collections.Counter(); pending=eligible=ok=neutral=matched=0; selected=[]; total=0
+    for k,f in facts.items():
+        if any(f[d]!=v for d,v in filters.items() if v) or not in_dates(f,date_axis,start,end):continue
+        total+=1
+        if f['state']=='PENDING':pending+=1;continue
+        eligible+=1; ok+=int(f['state']==1);neutral+=f['neutral'];ko_flag=int(f['state']==0); rem=ko_flag-f['neutral']
+        for arr in (g[f[axis]],monthly[f['month']]):arr[0]+=1;arr[1]+=ko_flag;arr[2]+=rem
+        if not ko_flag:continue
+        controls[f['control']]+=1; reasons[f['motif']][0]+=1; reasons[f['motif']][1]+=rem
+        row=model['ko'][k];resp[text(row[9]) if f['control']=='OK' else f['control']]+=1
+        if text(row[15]) or text(row[16]):actions['Avec action']+=1
+        if text(row[17]):actions[text(row[17])]+=1
+        if text(row[18]):actions['Retrace '+text(row[18])]+=1
+        if include_ko and (qfilter=='all' or f['control']==qfilter) and (not search or any(search.casefold() in text(v).casefold() for v in row)):
+            if (page-1)*50<=matched<page*50:selected.append(row)
+            matched+=1
+    initial_ko=eligible-ok; ranked=sorted(g.items(),key=lambda x:(-x[1][2],x[0]))[:12]
+    return {'positions':total,'eligible':eligible,'pending':pending,'initial_ok':ok,'initial_ko':initial_ko,'neutral':neutral,'remaining':initial_ko-neutral,'initial_pct':100*ok/eligible if eligible else None,'final_pct':100*(ok+neutral)/eligible if eligible and not controls['INCOHÉRENT'] and not model.get('global',{}).get('incoherent',0) else None,'incoherent':controls['INCOHÉRENT'],'global_incoherent':model.get('global',{}).get('incoherent',controls['INCOHÉRENT']),'to_qualify':controls['À qualifier'],'qualified':controls['OK'],'ranked':ranked,'monthly':sorted(monthly.items()),'motifs':sorted(reasons.items(),key=lambda x:(-x[1][1],x[0])),'responsibilities':resp,'actions':actions,'ko_total':matched,'ko_rows':selected,'ko_page':page,'compute_ms':round(1000*(time.perf_counter()-t),2)}
+
+def cached(m,cache_key,compute):
+    with lock:
+        cache=m.setdefault('_responses',collections.OrderedDict())
+        if cache_key in cache:
+            value,size=cache.pop(cache_key);cache[cache_key]=(value,size)
+            return {**value,'cache_hit':True}
+    value=compute();size=len(json.dumps(value,ensure_ascii=False).encode())
+    if size<=4_000_000:
+        with lock:
+            cache=m.setdefault('_responses',collections.OrderedDict());cache[cache_key]=(value,size)
+            while len(cache)>12 or sum(x[1] for x in cache.values())>8_000_000:cache.popitem(last=False)
+    return {**value,'cache_hit':False}
+
+def date_filters(q):
+    ax=q.get('date_axis',['pickup'])[0];start=q.get('start',[''])[0];end=q.get('end',[''])[0]
+    if ax not in ('pickup','delivery','edi'):raise ValueError()
+    for d in (start,end):
+        if d and dt.date.fromisoformat(d).isoformat()!=d:raise ValueError()
+    if start and end and start>end:raise ValueError()
+    return ax,start,end
+
+from contextlib import nullcontext
+lock=nullcontext()
+class BrowserAPI:
+    def __init__(self):self.model=None
+    def send(self,status,data):return status,data
+    def send_analysis(self,m,value):return self.send(200,{**value,"generation":m["generation"]})
+    def analysis_route(self,u,q,m):
+        if u.path=='/api/detail':
+            try:
+                fs={d:q.get(d,[''])[0] for d in DIMENSIONS}; v=q.get('view',['pilot'])[0]; mode=q.get('mode',['remaining'])[0]; an=q.get('anomaly',[''])[0]; dep=q.get('dep',[''])[0]; ag=q.get('agency',[''])[0]; ax=q.get('date_axis',['pickup'])[0]; start=q.get('start',[''])[0]; end=q.get('end',[''])[0]
+                if v not in ('pilot','diagnostic','network','history') or mode not in ('initial','remaining') or ax not in ('pickup','delivery','edi') or any(val and val not in m['options'][d] for d,val in fs.items()) or any(val and val not in m['network_options'][k] for k,val in (('anomaly',an),('dep',dep),('agency',ag))):raise ValueError()
+                for d in (start,end):
+                    if d and dt.date.fromisoformat(d).isoformat()!=d:raise ValueError()
+                if start and end and start>end:raise ValueError()
+                args=(v,mode,an,dep,ag,ax,start,end,q.get('all_history',['0'])[0]=='1');return self.send_analysis(m,cached(m,('detail',tuple(fs.items()),args),lambda:detail(m,fs,*args)))
+            except ValueError:return self.send(400,{'error':'Filtre non reconnu'})
+        if u.path=='/api/scope':
+            try:
+                fs={d:q.get(d,[''])[0] for d in DIMENSIONS};axis=q.get('axis',['client'])[0];page=int(q.get('page',['1'])[0]);search=q.get('search',[''])[0];qf=q.get('qfilter',['all'])[0]
+                if axis not in ('client','sender','agency','group') or not 1<=page<=100000 or len(search)>200 or qf not in ('all','OK','INCOHÉRENT','À qualifier') or any(v and v not in m['options'][d] for d,v in fs.items()):raise ValueError()
+                ax,start,end=date_filters(q);args=(axis,page,search,qf,True,ax,start,end);return self.send_analysis(m,cached(m,('scope',tuple(fs.items()),args),lambda:summarize(m,fs,*args)))
+            except ValueError:return self.send(400,{'error':'Filtre non reconnu'})
+        return self.send(404,{'error':'Introuvable'})
+
+    def load(self,path,progress=None,loaded_at=None):
+        new=load_model(path,progress)
+        new['generation']=uuid.uuid4().hex
+        if loaded_at:new['loaded_at']=loaded_at
+        self.model=new
+        return self.meta()
+    def meta(self):
+        m=self.model
+        return {k:m[k] for k in ('headers','options','source','raw','duplicates','last_pickup','stale_views','import_seconds','loaded_at','network_options','generation')}
+    def request(self,path):
+        m=self.model;u=urllib.parse.urlparse(path);q=urllib.parse.parse_qs(u.query)
+        if m is None:return self.send(503,{'error':'Importer une BDD Factu'})
+        if u.path=='/api/meta':return self.send(200,self.meta())
+        if u.path not in ('/api/detail','/api/scope'):return self.send(404,{'error':'Introuvable'})
+        expected=q.get('generation',[None])[0]
+        if expected is not None and expected!=m['generation']:return self.send(409,{'error':'Version des données modifiée','code':'GENERATION_CHANGED'})
+        return self.analysis_route(u,q,m)
+api=BrowserAPI()
+def import_local(path,loaded_at=None,progress=None):
+    return json.dumps(api.load(path,progress,loaded_at),ensure_ascii=False,allow_nan=False)
+def query_local(path):
+    return json.dumps(api.request(path),ensure_ascii=False,allow_nan=False)
+

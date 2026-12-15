@@ -1,0 +1,10 @@
+node_modules/
+site/runtime/
+__pycache__/
+*.xlsb
+*.xlsx
+*.xlsm
+*.sqlite*
+.env*
+reference/
+TESTS*.json

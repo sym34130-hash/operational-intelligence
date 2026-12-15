@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: operational-intelligence
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm install --ignore-scripts --no-audit --no-fund && npm run build
+    startCommand: npm start
+    healthCheckPath: /healthz
+    autoDeployTrigger: "off"
+    envVars:
+      - key: OI_SHARED_PASSWORD
+        sync: false
+      - key: OI_CONTACT_EMAIL
+        sync: false
