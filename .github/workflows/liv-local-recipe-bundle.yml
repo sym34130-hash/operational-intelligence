@@ -12,12 +12,15 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+          fetch-depth: 0
       - run: npm ci --ignore-scripts --no-audit --no-fund && npm run build && npm test
       - name: Package only public tracked code and pinned runtime
         run: |
           mkdir -p /tmp/liv-bundle
           git archive 058680a7da3596675804a3b166569c4c5f946c83 site server.mjs test_e2e_server.mjs MANIFEST_LIV_PUBLIC.json package.json package-lock.json | tar -xf - -C /tmp/liv-bundle
           cp -a site/runtime /tmp/liv-bundle/site/
+          mkdir -p /tmp/liv-bundle/node_modules
+          cp -a node_modules/ws /tmp/liv-bundle/node_modules/
           cd /tmp/liv-bundle
           find . -type f -print0 | sort -z | xargs -0 sha256sum > /tmp/liv-bundle-sha256.txt
           tar -czf /tmp/liv-public-runtime.tgz .
