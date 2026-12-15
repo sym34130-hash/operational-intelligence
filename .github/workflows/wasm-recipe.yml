@@ -17,6 +17,8 @@ jobs:
       - run: node test_visual_lot1.mjs && node test_visual_lot2.mjs
       - name: Compare legacy outputs and exact analytical projections
         run: python3 test_v10_semantics.py
+      - name: Native benchmark on 350000 synthetic positions
+        run: python3 test_v10_scale.py
       - name: Install Chromium test tooling
         run: |
           python3 -m venv /tmp/oi-venv
