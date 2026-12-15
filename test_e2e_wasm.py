@@ -107,6 +107,9 @@ def run(source=None,reference=None):
                             }""")
                             assert ratios and min(ratios)>=4.5,(v,width,ratios)
                             check(f'Navigation contrast {v} {width}px >= 4.5:1')
+                            expect(page.locator('#scope')).to_have_css('color','rgb(20, 44, 61)')
+                            expect(page.locator('#fresh')).to_have_css('color','rgb(82, 106, 121)')
+                            check(f'Scope and freshness readable {v} {width}px')
                         inactive=page.locator('.nav button:not([aria-current="page"])').first
                         inactive.hover()
                         expect(inactive).to_have_css('color','rgb(20, 44, 61)')
