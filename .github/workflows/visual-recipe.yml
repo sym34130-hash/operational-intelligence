@@ -1,0 +1,23 @@
+name: V0.8 visual recipe
+on:
+  push:
+    branches: [v0.8-visual-candidate]
+permissions:
+  contents: read
+jobs:
+  visual:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Synthetic checks and syntax
+        run: node test_visual_lot1.mjs
+      - name: Install Chromium test tooling
+        run: |
+          python3 -m venv /tmp/oi-visual-venv
+          /tmp/oi-visual-venv/bin/pip install --disable-pip-version-check playwright==1.57.0
+          /tmp/oi-visual-venv/bin/python -m playwright install --with-deps chromium
+      - name: Browser recipe - no production data
+        run: /tmp/oi-visual-venv/bin/python test_visual_browser.py
