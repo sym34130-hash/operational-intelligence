@@ -435,6 +435,7 @@ async function oiInvestigate(kind,key,expected=null){
   const d=await request('/api/detail?'+p);if(!oiValid(run,d)){if(run.ticket===oiTicket&&oiDrawer.open){run.progress.textContent='Périmètre modifié. Fermer puis relancer.';oiBody.replaceChildren(run.scope,run.progress)}return}
   if(expected!==null&&oiNetworkFocus(p,d).k!==expected)throw Error('Le détail ne correspond pas au volume sélectionné. Vérifier le périmètre.');
   oiRenderNetwork(run,p,d);
+  oiDrawerAction('Consulter les KO du focus',()=>oiOpenKoFocus(null,p));
   if(kind==='motif'||kind==='agency')oiDrawerAction('Ouvrir Impact réseau',()=> (kind==='motif'?oiOriginalMotif:oiOriginalAgency)(key));
   else if(oiDimensionLabels[kind])oiDrawerAction('Appliquer ce filtre global',()=>setDimension(kind,key));
   else if(kind==='department')oiDrawerAction('Appliquer le focus département',()=>{$('dep').value=key;$('agency').value='';first()});
@@ -536,9 +537,11 @@ $('oi-explore-mode').onclick=()=>oiSetCross(false);$('oi-cross-mode').onclick=()
 /* V1.0: all charts are projections of existing, scoped engine counts. */
 let oiKoFocus=null;
 function oiResetKoFocus(){oiKoFocus=null;$('oi-ko-focus').hidden=true;$('oi-ko-focus-label').textContent=''}
-function oiOpenKoFocus(destination=null){
+function oiOpenKoFocus(destination=null,params=null){
  if(!oiCanInspect())return;
- oiKoFocus={mode:$('mode').value,anomaly:$('anomaly').value,dep:$('dep').value,agency:$('agency').value,destination};
+ if(params){for(const k of [...dim,'start','end'])$(k).value=params.get(k)||'';$('date_axis').value=params.get('date_axis')||'pickup';$('all_history').value='0'}
+ const value=k=>params?(params.get(k)||''):$(k).value;
+ oiKoFocus={mode:value('mode')||'remaining',anomaly:value('anomaly'),dep:value('dep'),agency:value('agency'),destination};
  const parts=[oiKoFocus.mode==='initial'?'KO initiaux':'KO restants',oiKoFocus.anomaly,oiKoFocus.dep,oiKoFocus.agency,destination?destination[1]+' · '+destination[0]+' · '+destination[2]+' · '+destination[4]:''].filter(Boolean);
  $('oi-ko-focus-label').textContent=parts.join(' · ')+' — filtre de consultation, KPI inchangés';$('oi-ko-focus').hidden=false;$('search').value='';$('qfilter').value='all';navigate('ko')
 }

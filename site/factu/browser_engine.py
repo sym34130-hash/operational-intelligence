@@ -190,7 +190,7 @@ def summarize(model,filters,axis='client',page=1,search='',qfilter='all',include
         if text(row[15]) or text(row[16]):actions['Avec action']+=1
         if text(row[17]):actions[text(row[17])]+=1
         if text(row[18]):actions['Retrace '+text(row[18])]+=1
-        if include_ko and ko_context_match(f,ko_context) and (qfilter=='all' or f['control']==qfilter) and (not search or any(search.casefold() in text(v).casefold() for v in row)):
+        if include_ko and (not ko_context or ko_context_match(f,ko_context)) and (qfilter=='all' or f['control']==qfilter) and (not search or any(search.casefold() in text(v).casefold() for v in row)):
             if (page-1)*50<=matched<page*50:selected.append(row)
             matched+=1
     initial_ko=eligible-ok; ranked=sorted(g.items(),key=lambda x:(-x[1][2],x[0]))[:12]
