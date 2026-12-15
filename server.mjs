@@ -5,6 +5,8 @@ import {fileURLToPath} from 'node:url';
 import {join,dirname} from 'node:path';
 const ROOT=dirname(fileURLToPath(import.meta.url)),SITE=join(ROOT,'site');
 const ASSETS=new Map(Object.entries({'/':'index.html','/login':'login.html','/factu/':'factu/index.html','/driver/':'driver/index.html','/session_cache.js':'session_cache.js','/portal.js':'portal.js','/factu/worker.js':'factu/worker.js','/factu/session.js':'factu/session.js','/factu/factu_import.py':'factu/factu_import.py','/factu/factu_views.py':'factu/factu_views.py','/factu/browser_engine.py':'factu/browser_engine.py'}));
+ASSETS.set('/liv/','liv/index.html');
+for(const n of ["dashboard.js","fast_sparse.py","pyxlsb/__init__.py","pyxlsb/biff12.py","pyxlsb/handlers.py","pyxlsb/reader.py","pyxlsb/stringtable.py","pyxlsb/workbook.py","pyxlsb/worksheet.py","qualifications.py","raw_rules.py","session.js","site2f.py","source_headers.json","structural.py","worker.js"])ASSETS.set('/liv/'+n,'liv/'+n);
 for(const n of ['pyodide.js','pyodide.mjs','pyodide.asm.js','pyodide.asm.wasm','python_stdlib.zip','pyodide-lock.json','manifest.json'])ASSETS.set('/runtime/'+n,'runtime/'+n);
 const digest=s=>createHash('sha256').update(s).digest();
 const equal=(a,b)=>a.length===b.length&&timingSafeEqual(a,b);
@@ -30,7 +32,7 @@ export function createServer({password,origin,contact='',now=()=>Date.now(),requ
    let csp=route==='/driver/'?"default-src 'none'; script-src "+scripts+"; script-src-attr 'none'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'":`default-src 'none'; script-src 'self' ${scripts}; script-src-attr 'none'; style-src 'unsafe-inline'; img-src data:; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`;
    return send(req,res,200,html,{'Content-Type':type,'Content-Security-Policy':csp});}
   // CSP on the worker's own response allows WebAssembly, not arbitrary remote origins.
-  const csp=route==='/factu/worker.js'?"default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; worker-src 'self'; object-src 'none'":undefined;
+  const csp=(route==='/factu/worker.js'||route==='/liv/worker.js')?"default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; worker-src 'self'; object-src 'none'":undefined;
   const n=statSync(path).size;res.writeHead(200,{...security,...(route.startsWith('/runtime/')?{'Cache-Control':'private, max-age=3600'}:{}),'Content-Type':type,'Content-Length':n,...(csp?{'Content-Security-Policy':csp}:{})});if(req.method==='HEAD')return res.end();let stream=createReadStream(path);stream.on('error',()=>res.destroy());res.on('close',()=>stream.destroy());stream.pipe(res);
  }
  const server=http.createServer({maxHeaderSize:8192,requestTimeout:15000,headersTimeout:10000},async(req,res)=>{try{
@@ -53,8 +55,8 @@ export function createServer({password,origin,contact='',now=()=>Date.now(),requ
   }
   if(!['GET','HEAD'].includes(req.method))return send(req,res,405,{error:'Méthode interdite'});
   if(path==='/login')return id?send(req,res,303,'',{'Location':'/'}):serve(req,res,path);
-  if(!id)return ['/', '/factu/', '/driver/'].includes(path)?send(req,res,303,'',{'Location':'/login'}):send(req,res,401,{error:'Connexion requise'});
-  if(path==='/factu'||path==='/driver')return send(req,res,303,'',{'Location':path+'/'});
+  if(!id)return ['/', '/factu/', '/driver/', '/liv/', '/liv'].includes(path)?send(req,res,303,'',{'Location':'/login'}):send(req,res,401,{error:'Connexion requise'});
+  if(path==='/factu'||path==='/driver'||path==='/liv')return send(req,res,303,'',{'Location':path+'/'});
   return serve(req,res,path);
  }catch{if(!res.headersSent)send(req,res,500,{error:'Service temporairement indisponible'});else res.destroy()}});
  server.maxConnections=128;return server;

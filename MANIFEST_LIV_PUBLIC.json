@@ -1,0 +1,33 @@
+{
+  "scope": "Liv V1.0 integration candidate. Code and synthetic fixtures only. Production workbook and private reference are deliberately excluded.",
+  "base_commit": "ff308b21e4a3c2ed2d663cc7314d00c76800188a",
+  "blobs": {
+    "site/liv/dashboard.js": "7c4841e4293b80ccc4bbf7a382e214ba68bc32c7",
+    "site/liv/fast_sparse.py": "3f568b60297920c6aeee3fd8722032d8a274ae2b",
+    "site/liv/index.html": "324af3bc943eead43b7c44f347a621942934b4ea",
+    "site/liv/licences/COPYING": "94a9ed024d3859793618152ea559a168bbcbb5e2",
+    "site/liv/licences/COPYING.LESSER": "65c5ca88a67c30becee01c5a8816d964b03862f9",
+    "site/liv/pyxlsb/__init__.py": "c53ce8061fce062a3f7fada200a61fb965126a15",
+    "site/liv/pyxlsb/biff12.py": "576afca9a8f685e83c95e80e6ec11c858b47a25b",
+    "site/liv/pyxlsb/handlers.py": "edc2838b239a44baf47fa4a89449b657a4ea99ce",
+    "site/liv/pyxlsb/reader.py": "de88f8f2d7ff6b3700a4795a277a1d12b276c2f1",
+    "site/liv/pyxlsb/stringtable.py": "333abc0a91189dd1a2f1beca2c4e61632fe0f35f",
+    "site/liv/pyxlsb/workbook.py": "5879d7917263bc5bc1e99a663b0682c03784022f",
+    "site/liv/pyxlsb/worksheet.py": "bcb20b2e47cac6ac325109c38e304a38f24f0590",
+    "site/liv/qualifications.py": "e97f07c655150ce6553340db44123ce39cdb6d01",
+    "site/liv/raw_rules.py": "53d310e335ab3feb27c3056f4741ceeb0f6c935b",
+    "site/liv/session.js": "420345c6b67bd32bf76b529352ef09488e3fa5fd",
+    "site/liv/site2f.py": "485e910deee766a0f038aba86cc6f50e55fe33d0",
+    "site/liv/source_headers.json": "f0c7403092559b494ef975fa5fb94afcfb6bbc92",
+    "site/liv/structural.py": "9a94c2046e56f28af3bac629431852adc5d08a2d",
+    "site/liv/worker.js": "31f9810586d5d49d6a30916da06d3ab22e99d980",
+    "synthetic_liv.py": "bdfd840ff66302f4ac54d6154b8fa0abc2dcce72",
+    "test_liv_native.py": "d6de7f812efd16afb2f04cbe45a278e28283140c",
+    "test_liv_wasm.py": "2ee583ac2a69321dde7f90f6ef09930e28fa2cfe",
+    "server.mjs": "de5da4069170e2a92b519e8c02db7754ba611eac",
+    "site/index.html": "6c2439922938aa5b3fe6e9aca1113ee0d884b594",
+    "site/portal.js": "5d475ea3bb40721af9aa595d12c8984cc3d00b8e",
+    "test_server.mjs": "409ceec0b835e5e1b6aec8f56b0959a7ddbdb7fd",
+    ".github/workflows/wasm-recipe.yml": "87e6a542c7c1e36bab7a2d65fe19bfb227f39291"
+  }
+}
