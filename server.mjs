@@ -6,7 +6,7 @@ import {join,dirname} from 'node:path';
 const ROOT=dirname(fileURLToPath(import.meta.url)),SITE=join(ROOT,'site');
 const ASSETS=new Map(Object.entries({'/':'index.html','/login':'login.html','/factu/':'factu/index.html','/driver/':'driver/index.html','/session_cache.js':'session_cache.js','/portal.js':'portal.js','/factu/worker.js':'factu/worker.js','/factu/session.js':'factu/session.js','/factu/factu_import.py':'factu/factu_import.py','/factu/factu_views.py':'factu/factu_views.py','/factu/browser_engine.py':'factu/browser_engine.py'}));
 ASSETS.set('/liv/','liv/index.html');
-for(const n of ["dashboard.js","fast_sparse.py","pyxlsb/__init__.py","pyxlsb/biff12.py","pyxlsb/handlers.py","pyxlsb/reader.py","pyxlsb/stringtable.py","pyxlsb/workbook.py","pyxlsb/worksheet.py","qualifications.py","raw_rules.py","session.js","site2f.py","source_headers.json","structural.py","worker.js"])ASSETS.set('/liv/'+n,'liv/'+n);
+for(const n of ["dashboard.js","group_reference.py","fast_sparse.py","pyxlsb/__init__.py","pyxlsb/biff12.py","pyxlsb/handlers.py","pyxlsb/reader.py","pyxlsb/stringtable.py","pyxlsb/workbook.py","pyxlsb/worksheet.py","qualifications.py","raw_rules.py","session.js","site2f.py","source_headers.json","structural.py","worker.js"])ASSETS.set('/liv/'+n,'liv/'+n);
 for(const n of ['pyodide.js','pyodide.mjs','pyodide.asm.js','pyodide.asm.wasm','python_stdlib.zip','pyodide-lock.json','manifest.json'])ASSETS.set('/runtime/'+n,'runtime/'+n);
 const digest=s=>createHash('sha256').update(s).digest();
 const equal=(a,b)=>a.length===b.length&&timingSafeEqual(a,b);
