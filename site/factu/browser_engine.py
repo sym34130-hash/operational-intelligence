@@ -193,41 +193,49 @@ def decision_insights(monthly,senders,recipients,active_weeks,remaining,invalid)
     def monday(w):
         try:return dt.date.fromisocalendar(int(w[:4]),int(w[6:]),1)
         except (ValueError,TypeError):return None
-    dates={w:monday(w) for w in weeks}
-    streaks=[]
-    for (did,name),observed in recipients.items():
-        prev=None;run=best=0
-        for w in weeks:
-            day=dates[w]
-            if w not in observed or day is None:
-                run=0;prev=None;continue
-            run=run+1 if prev is not None and (day-prev).days==7 else 1
-            prev=day;best=max(best,run)
-        if best>=2:streaks.append((best,did,name))
-    streaks.sort(key=lambda r:(-r[0],r[1],r[2]))
-    return {'comparison':comparison,'concentration':{'count':len(top),'ko':sum(r[1] for r in top),'total':remaining},'persistence':{'weeks':weeks,'count':len(streaks),'longest':streaks[0][0] if streaks else 0,'leader':list(streaks[0][1:]) if streaks else None}}
+    # Compact bit positions preserve true calendar gaps (at least one zero bit).
+    bits={};previous=None;position=-1
+    for w in weeks:
+        day=monday(w)
+        if day is None:
+            previous=None;continue
+        position+=1 if previous is not None and (day-previous).days==7 else 2
+        bits[w]=1<<position;previous=day
+    window=set(bits);count=longest=0;leader=None
+    for ident,observed in recipients.items():
+        if len(observed)<2:continue
+        mask=sum(bits[w] for w in observed & window)
+        best=0
+        while mask:
+            best+=1;mask&=mask<<1
+        if best<2:continue
+        count+=1
+        if best>longest or (best==longest and (leader is None or ident<leader)):
+            longest=best;leader=ident
+    return {'comparison':comparison,'concentration':{'count':len(top),'ko':sum(r[1] for r in top),'total':remaining},'persistence':{'weeks':weeks,'count':count,'longest':longest,'leader':list(leader) if leader else None}}
 
 def summarize(model,filters,axis='client',page=1,search='',qfilter='all',include_ko=True,date_axis='pickup',start='',end='',ko_context=None,insights=False):
     t=time.perf_counter(); facts=model['facts'];g=collections.defaultdict(lambda:[0,0,0]);monthly=collections.defaultdict(lambda:[0,0,0]); reasons=collections.defaultdict(lambda:[0,0]); controls=collections.Counter(); resp=collections.Counter();actions=collections.Counter(); pending=eligible=ok=neutral=matched=0; selected=[]; total=0
     senders=collections.Counter();recipients=collections.defaultdict(set);active_weeks=set()
+    fs=tuple((d,v) for d,v in filters.items() if v);date_filter=bool(start or end);needle=search.casefold()
     for k,f in facts.items():
-        if any(f[d]!=v for d,v in filters.items() if v) or not in_dates(f,date_axis,start,end):continue
+        if (fs and any(f[d]!=v for d,v in fs)) or (date_filter and not in_dates(f,date_axis,start,end)):continue
         total+=1
         if f['state']=='PENDING':pending+=1;continue
         eligible+=1; ok+=int(f['state']==1);neutral+=f['neutral'];ko_flag=int(f['state']==0); rem=ko_flag-f['neutral']
         for arr in (g[f[axis]],monthly[f['month']]):arr[0]+=1;arr[1]+=ko_flag;arr[2]+=rem
+        if insights:active_weeks.add(f['extra'][0])
+        if not ko_flag:continue
         if insights:
             week,_,_,_,did,dname,_,sid=f['extra']
-            active_weeks.add(week)
             if rem:senders[sid]+=rem
-            if ko_flag:recipients[(did,dname)].add(week)
-        if not ko_flag:continue
+            recipients[(did,dname)].add(week)
         controls[f['control']]+=1; reasons[f['motif']][0]+=1; reasons[f['motif']][1]+=rem
         row=model['ko'][k];resp[text(row[9]) if f['control']=='OK' else f['control']]+=1
         if text(row[15]) or text(row[16]):actions['Avec action']+=1
         if text(row[17]):actions[text(row[17])]+=1
         if text(row[18]):actions['Retrace '+text(row[18])]+=1
-        if include_ko and (not ko_context or ko_context_match(f,ko_context)) and (qfilter=='all' or f['control']==qfilter) and (not search or any(search.casefold() in text(v).casefold() for v in row)):
+        if include_ko and (not ko_context or ko_context_match(f,ko_context)) and (qfilter=='all' or f['control']==qfilter) and (not needle or any(needle in text(v).casefold() for v in row)):
             if (page-1)*50<=matched<page*50:selected.append(row)
             matched+=1
     initial_ko=eligible-ok; ranked=sorted(g.items(),key=lambda x:(-x[1][2],x[0]))[:12]

@@ -31,9 +31,19 @@ def model():
     return m
 def main():
     m=model();print('SYNTHETIC positions',len(m['facts']),flush=True)
-    funcs={'cockpit':(lambda:old_engine.summarize(m,{}),lambda:summarize(m,{},insights=True))}
+    # Same runner/model, reference is the exact deployed V1.0.
+    import subprocess,types
+    baseline='56641abf95b04be99bb7e0e741cd7aee2fb861c6'
+    def load_ref(name,path):
+        mod=types.ModuleType(name);mod.__file__=str(Path(__file__).parent/path)
+        exec(compile(subprocess.check_output(['git','show',baseline+':'+path],cwd=Path(__file__).parent),mod.__file__,'exec'),mod.__dict__)
+        return mod
+    v10e=load_ref('v10_engine','site/factu/browser_engine.py')
+    v10v=load_ref('v10_views','site/factu/factu_views.py')
+    v10e.detail=v10v.detail
+    funcs={'cockpit':(lambda:v10e.summarize(m,{}),lambda:summarize(m,{},insights=True))}
     for v in ('pilot','diagnostic','network','history'):
-        funcs[v]=(lambda v=v:old_views.detail(m,{},v),lambda v=v:detail(m,{},v))
+        funcs[v]=(lambda v=v:v10v.detail(m,{},v),lambda v=v:detail(m,{},v))
     result={}
     for name,(a,b) in funcs.items():
         before=a();after=b();assert clean(before)==clean(after),name

@@ -52,7 +52,7 @@ def detail(model,filters,view,mode='remaining',anomaly='',dep='',agency='',date_
     days=defaultdict(lambda:[0,0,0,0]);periods=defaultdict(lambda:[0,0,0,0]);weeks=defaultdict(lambda:[0,0,0,0]);histmot=defaultdict(Counter);rec=defaultdict(Counter);cities=defaultdict(set)
     zones=defaultdict(lambda:[0,0,0,0]);agencies=defaultdict(lambda:[0,0,0,0]);destinations=defaultdict(lambda:[0,0,0,0]);deps=defaultdict(lambda:[0,0,0,0]);net_i=net_r=focus_n=focus_ko=detail_n=detail_ko=0
     for k,f in model['facts'].items():
-        if any(f[d]!=v for d,v in fs.items()) or f['state']=='PENDING':continue
+        if (fs and any(f[d]!=v for d,v in fs.items())) or f['state']=='PENDING':continue
         week,delivery,edi,department,did,dname,city,sid=f['extra']
         if start or end:
             ds={'pickup':f['date'],'delivery':delivery,'edi':edi}[date_axis]
