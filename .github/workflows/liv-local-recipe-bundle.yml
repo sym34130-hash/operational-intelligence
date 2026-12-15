@@ -1,0 +1,31 @@
+name: Liv — local private acceptance bundle
+on:
+  push:
+    branches: [liv-v1-local-recipe-bundle]
+permissions:
+  contents: read
+jobs:
+  bundle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund && npm run build && npm test
+      - name: Package only public tracked code and pinned runtime
+        run: |
+          mkdir -p /tmp/liv-bundle
+          git archive 058680a7da3596675804a3b166569c4c5f946c83 site server.mjs test_e2e_server.mjs MANIFEST_LIV_PUBLIC.json package.json package-lock.json | tar -xf - -C /tmp/liv-bundle
+          cp -a site/runtime /tmp/liv-bundle/site/
+          cd /tmp/liv-bundle
+          find . -type f -print0 | sort -z | xargs -0 sha256sum > /tmp/liv-bundle-sha256.txt
+          tar -czf /tmp/liv-public-runtime.tgz .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: liv-public-runtime
+          path: |
+            /tmp/liv-public-runtime.tgz
+            /tmp/liv-bundle-sha256.txt
+          if-no-files-found: error
+          retention-days: 1
