@@ -1,5 +1,5 @@
 {
-  "scope": "Factu/Liv UI harmonisation candidate; engines, imports and data untouched. Public code and synthetic fixtures only.",
+  "scope": "Factu/Liv UI harmonisation candidate; preserve engines, imports and data; extend browser recipe and actual contrast checks for the new navigation.",
   "base_commit": "6065ec9c538f31dd08cadd12b93585299276ff83",
   "blobs": {
     "site/liv/dashboard.js": "c2079acd390b2c40dca291c3ff1ad61775c67458",
@@ -23,7 +23,7 @@
     "site/liv/worker.js": "658340bca3169c92d4b2edfd26523aef79c345e3",
     "synthetic_liv.py": "84e36085df33a4ce65036118d764a94278e8c517",
     "test_liv_native.py": "d6de7f812efd16afb2f04cbe45a278e28283140c",
-    "test_liv_wasm.py": "4ed82f6ddd386ab1fd01474dea70536dc9a5770e",
+    "test_liv_wasm.py": "73d677f0ee38cbff480533b2e48e34fbbbb2a840",
     "server.mjs": "69c4c3dcacec13d92e1dda53f0247e85a305c5bf",
     "site/index.html": "6c2439922938aa5b3fe6e9aca1113ee0d884b594",
     "site/portal.js": "5d475ea3bb40721af9aa595d12c8984cc3d00b8e",
@@ -34,6 +34,7 @@
     "test_liv_vba.py": "85a3efaf8c8b282fbf1dca81d212f651447166b4",
     "test_liv_network.py": "1b1e017b5884c02f23b57e118a73746a72892454",
     "test_liv_counters.py": "a2a5db4249d3a72d9148b638752a9452b5dd8230",
-    "site/factu/index.html": "b6d247012ca59d569fedf332ea20c00947b431d6"
+    "site/factu/index.html": "b6d247012ca59d569fedf332ea20c00947b431d6",
+    "test_e2e_wasm.py": "7295c47166ba278eca449e55668b910ba83b9526"
   }
 }

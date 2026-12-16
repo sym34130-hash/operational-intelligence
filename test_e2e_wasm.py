@@ -229,7 +229,16 @@ def run(source=None,reference=None,report=None,screenshots=None):
                             for v in ('menu','pilot','diagnostic','network','history','ko'):
                                 nav(v);page.evaluate('scrollTo(0,0)');page.screenshot(path=str(screenshots/f'{v}-{width}.png'),animations='disabled')
                         check('Synthetic visual evidence captured for six screens at two widths')
-                    # Actual computed colors, not merely CSS declarations.
+                    # Evaluate the effective background, including transparent rail buttons.
+                    contrast_js="""buttons => {
+                        const rgb=s=>s.match(/[\\d.]+/g).slice(0,4).map(Number);
+                        const lum=a=>a.slice(0,3).map(x=>{x/=255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4}).reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0);
+                        function bg(e){if(!e)return [255,255,255];const c=rgb(getComputedStyle(e).backgroundColor),a=c[3]??1;if(a===1)return c.slice(0,3);const p=bg(e.parentElement);return p.map((v,i)=>c[i]*a+v*(1-a))}
+                        return buttons.filter(b=>b.getClientRects().length).flatMap(b=>{
+                            const elements=b.querySelectorAll('.navtext,.navicon,small');
+                            return [...(elements.length?elements:[b])].filter(e=>e.getClientRects().length).map(e=>{const f=lum(rgb(getComputedStyle(e).color)),g=lum(bg(e));return (Math.max(f,g)+.05)/(Math.min(f,g)+.05)})
+                        })
+                    }"""
                     for width in (1440,390,320):
                         page.set_viewport_size({'width':width,'height':900})
                         for v in ('menu','pilot','diagnostic','network','history','ko'):
@@ -238,21 +247,36 @@ def run(source=None,reference=None,report=None,screenshots=None):
                             expect(active).to_have_count(1)
                             expect(active).to_have_attribute('data-view',v)
                             active.hover()
-                            ratios=page.locator('.nav button').evaluate_all("""buttons => {
-                                const rgb = s => s.match(/[\\d.]+/g).slice(0,3).map(Number);
-                                const lum = a => a.map(x=>{x/=255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4}).reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0);
-                                return buttons.flatMap(b=>{const bg=lum(rgb(getComputedStyle(b).backgroundColor));return [...b.querySelectorAll('.navtext,.navicon,small')].filter(e=>getComputedStyle(e).display!=='none').map(e=>{const fg=lum(rgb(getComputedStyle(e).color));return (Math.max(bg,fg)+.05)/(Math.min(bg,fg)+.05)})})
-                            }""")
+                            ratios=page.locator('.nav button').evaluate_all(contrast_js)
                             assert ratios and min(ratios)>=4.5,(v,width,ratios)
                             check(f'Navigation contrast {v} {width}px >= 4.5:1')
                             expect(page.locator('#scope')).to_have_css('color','rgb(20, 44, 61)')
                             expect(page.locator('#fresh')).to_have_css('color','rgb(82, 106, 121)')
                             check(f'Scope and freshness readable {v} {width}px')
-                        inactive=page.locator('.nav button:not([aria-current="page"])').first
+                        inactive=page.locator('.nav button[data-view]:not([aria-current="page"])').first
                         inactive.hover()
-                        expect(inactive).to_have_css('color','rgb(20, 44, 61)')
-                        inactive.focus()
+                        ratios=inactive.evaluate_all(contrast_js)
+                        assert ratios and min(ratios)>=4.5,(width,ratios)
+                        inactive.focus();expect(inactive).to_be_focused()
+                        ratios=inactive.evaluate_all(contrast_js)
+                        assert ratios and min(ratios)>=4.5,(width,ratios)
                         check(f'Inactive hover and focus {width}px')
+                    page.set_viewport_size({'width':1440,'height':900});nav('menu')
+                    page.locator('#oi-rail-toggle').click()
+                    expect(page.locator('#oi-rail-toggle')).to_have_attribute('aria-expanded','false')
+                    assert page.locator('.nav').evaluate('(e)=>e.getBoundingClientRect().width')<90
+                    assert all(page.locator('.nav button[data-view]').evaluate_all('bs=>bs.map(b=>!!b.getAttribute("aria-label"))'))
+                    page.locator('#oi-rail-toggle').click();expect(page.locator('#oi-rail-toggle')).to_have_attribute('aria-expanded','true');check('Collapsible named navigation')
+                    page.locator('#oi-direction').click();totals()
+                    expect(page.locator('#trend')).to_be_visible();expect(page.locator('#rank')).not_to_be_visible()
+                    page.locator('#oi-exploitation').click();expect(page.locator('#rank')).to_be_visible();totals();check('Direction and exploitation preserve KPIs')
+                    if not page.locator('#filterbody').is_visible():page.locator('#mobilefilters').click()
+                    page.locator('#client').select_option('CA | Client A');ready();kpi('Positions éligibles','3')
+                    nav('pilot');nav('data');expect(page.locator('#oi-data-page')).to_be_visible();expect(page.locator('#kpis')).not_to_be_visible()
+                    page.locator('#oi-journey-back').click();ready();expect(page.locator('[data-view="pilot"]')).to_have_attribute('aria-current','page')
+                    page.locator('#oi-journey-back').click();ready();expect(page.locator('[data-view="menu"]')).to_have_attribute('aria-current','page')
+                    expect(page.locator('#client')).to_have_value('CA | Client A');kpi('Positions éligibles','3');kpi('KO restants','1')
+                    page.locator('#reset').click();ready();totals();check('Source page and contextual return preserve exact filter')
                     page.set_viewport_size({'width':1440,'height':900});nav('menu')
                 else:
                     # Only generic expectations supported by the real workbook reference.
