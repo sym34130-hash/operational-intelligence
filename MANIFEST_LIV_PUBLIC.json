@@ -23,7 +23,7 @@
     "site/liv/worker.js": "658340bca3169c92d4b2edfd26523aef79c345e3",
     "synthetic_liv.py": "84e36085df33a4ce65036118d764a94278e8c517",
     "test_liv_native.py": "d6de7f812efd16afb2f04cbe45a278e28283140c",
-    "test_liv_wasm.py": "73d677f0ee38cbff480533b2e48e34fbbbb2a840",
+    "test_liv_wasm.py": "d7c92dab5bed46e91c7cec2ae7dd4700ac9517b1",
     "server.mjs": "69c4c3dcacec13d92e1dda53f0247e85a305c5bf",
     "site/index.html": "6c2439922938aa5b3fe6e9aca1113ee0d884b594",
     "site/portal.js": "5d475ea3bb40721af9aa595d12c8984cc3d00b8e",
