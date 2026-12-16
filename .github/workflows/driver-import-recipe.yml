@@ -1,0 +1,30 @@
+name: Driver — XLSX timestamp collision recipe
+on:
+  push:
+    branches: [driver-timestamp-collision-candidate]
+permissions:
+  contents: read
+jobs:
+  driver:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund && npm run build && npm test
+      - name: Install Chromium
+        run: |
+          python3 -m venv /tmp/driver-venv
+          /tmp/driver-venv/bin/pip install --disable-pip-version-check playwright==1.57.0
+          /tmp/driver-venv/bin/python -m playwright install --with-deps chromium
+      - run: /tmp/driver-venv/bin/python test_driver_import.py
+      - name: Exact source for private local validation (code only)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: driver-candidate-code
+          path: |
+            site/driver/index.html
+            test_driver_import.py
+          if-no-files-found: error
+          retention-days: 7
