@@ -1,10 +1,10 @@
 {
-  "scope": "Liv V1.1.1 integrity candidate; public code and synthetic fixtures only. Reject fractional technical counters without changing business rules or valid results.",
-  "base_commit": "c41fd53f9cdabdc3cff052399d22e29f7ac39abd",
+  "scope": "Factu/Liv UI harmonisation candidate; engines, imports and data untouched. Public code and synthetic fixtures only.",
+  "base_commit": "6065ec9c538f31dd08cadd12b93585299276ff83",
   "blobs": {
-    "site/liv/dashboard.js": "88c948fada2d746b758d700a55c9a002ec37b8cc",
+    "site/liv/dashboard.js": "c2079acd390b2c40dca291c3ff1ad61775c67458",
     "site/liv/fast_sparse.py": "3f568b60297920c6aeee3fd8722032d8a274ae2b",
-    "site/liv/index.html": "d3dd21c373328bfa9afedadcfa0566210a4742bf",
+    "site/liv/index.html": "fcfcd9bc87e80046d4cea1ae3b1044277e8d77a9",
     "site/liv/licences/COPYING": "94a9ed024d3859793618152ea559a168bbcbb5e2",
     "site/liv/licences/COPYING.LESSER": "65c5ca88a67c30becee01c5a8816d964b03862f9",
     "site/liv/pyxlsb/__init__.py": "c53ce8061fce062a3f7fada200a61fb965126a15",
@@ -28,11 +28,12 @@
     "site/index.html": "6c2439922938aa5b3fe6e9aca1113ee0d884b594",
     "site/portal.js": "5d475ea3bb40721af9aa595d12c8984cc3d00b8e",
     "test_server.mjs": "409ceec0b835e5e1b6aec8f56b0959a7ddbdb7fd",
-    ".github/workflows/wasm-recipe.yml": "9e1f48b96fca4334590fc720a0eefd7702d51c2f",
+    ".github/workflows/wasm-recipe.yml": "0680197fbae2dbc9a108e395924077aef417b0ec",
     "site/liv/group_reference.py": "07a428eab959830f1749227336b1a1af91747958",
     "synthetic_liv_vba.py": "6825000231cdd986b21a177125ed802db83a972f",
     "test_liv_vba.py": "85a3efaf8c8b282fbf1dca81d212f651447166b4",
     "test_liv_network.py": "1b1e017b5884c02f23b57e118a73746a72892454",
-    "test_liv_counters.py": "a2a5db4249d3a72d9148b638752a9452b5dd8230"
+    "test_liv_counters.py": "a2a5db4249d3a72d9148b638752a9452b5dd8230",
+    "site/factu/index.html": "b6d247012ca59d569fedf332ea20c00947b431d6"
   }
 }
