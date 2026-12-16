@@ -4,6 +4,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 from synthetic_liv import build
 from synthetic_liv_vba import attach, REFERENCE
+from test_liv_network import verify_network
 ROOT=Path(__file__).resolve().parent
 PROD='e5a2db4acb721e6c12e872047e1d20a8c9b55b497ef7b943f43562d6f2801c95'
 SYN=hashlib.sha256(REFERENCE).hexdigest()
@@ -37,6 +38,7 @@ with tempfile.TemporaryDirectory() as td, sync_playwright() as pw:
    state=lambda:page.evaluate('() => window.__livTest');s=state()['stats'];ck('actual WASM synthetic counts',s['n']==expected['eligible'] and s['ko']==expected['ko'] and s['remaining']==expected['remaining']);print('MEASURE',json.dumps(page.evaluate('() => window.__livImportMetrics')),flush=True)
    for name in ['dist','diag','net','history','data','home']:
     page.locator('[data-page='+name+']').click();ck('view '+name,state()['page']==name and state()['stats']==s)
+   verify_network(page,s,expected['trips'],ck)
    page.locator('[data-page=dist]').click();ck('matrix page 1',page.locator('[data-matrix-key]').count()==10);page.locator('#matrixNext').click();ck('matrix page 2',page.locator('[data-matrix-key]').count()==5);page.locator('#matrixPrev').click();ck('matrix returns to page 1',page.locator('[data-matrix-key]').count()==10)
    page.locator('#livReopen').click();load(bad,drop=True);ck('invalid import preserves valid state',state()['stats']==s and 'Import refusé' in page.locator('#livNotice').inner_text());page.locator('#livReopen').click();load(fixture);ck('identical file cache',state()['stats']==s and 'identique' in page.locator('#livNotice').inner_text());page.reload();expect(page.locator('#livNotice')).to_contain_text('session restaurée',timeout=600000);expect(page.locator('#livLoad')).to_be_enabled(timeout=600000);ck('encrypted tab restoration',state()['stats']==s)
    page.locator('#livReopen').click()

@@ -74,7 +74,7 @@ def source_rows(w,check_derived=False):
    if check_derived:need(txt(dv[1])==('Hors zone' if kind=='hors_zone' else 'En attente') and all(x in ('',None) for x in dv[:1]+dv[2:]),'Statut exclu divergent')
    continue
   yr,mo,wk,agency,trip,temp,offer,zone,aq,cause,flags=data;g,l=group(v,k)
-  r=[k,yr,mo,wk,agency,trip,temp,offer,zone,aq,cause,str(rn),flags,txt(v[15]).strip(' ').upper(),txt(v[16]).strip(' '),txt(v[20]).strip(' ').upper(),txt(v[21]).strip(' '),g,l]
+  r=[k,yr,mo,wk,agency,trip,temp,offer,zone,aq,cause,str(rn),flags,txt(v[15]).strip(' ').upper(),txt(v[16]).strip(' '),txt(v[20]).strip(' ').upper(),txt(v[21]).strip(' '),g,l,txt(v[17]).strip(' ').upper()]
   rows.append(r)
   if flags[-1]=='0':ko_raw[k]=v
   if check_derived:derived[k]=dv
@@ -138,7 +138,7 @@ def read2f(w,rows,ko_raw,derived,counts,physical,dups,last):
  return q,ap,cats,list(catalog.values()),services,pending,len(mt),stamp,{'snapshots':snap_count,'archives':len(archives),'derived':len(rows)}
 
 def payload(rows,q,ap,cats,catalog,services,pending,counts,physical,stamp,sha,mode='2f',version='0.6'):
- cols=[1,2,3,4,5,6,7,9,10,12,13,14,17,18,8,15,16]
+ cols=[1,2,3,4,5,6,7,9,10,12,13,14,17,18,8,15,16,19]
  dictionaries=[];indices=[]
  for c in cols:
   vals=sorted({r[c] for r in rows});dictionaries.append(vals);indices.append({v:i for i,v in enumerate(vals)})

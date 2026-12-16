@@ -1,10 +1,10 @@
 {
-  "scope": "Liv V1.0.1 single-workbook import. Code and synthetic fixtures only. The validated private grouping table is extracted from the user workbook locally.",
-  "base_commit": "058680a7da3596675804a3b166569c4c5f946c83",
+  "scope": "Liv V1.1 QS network. Public code and synthetic fixtures only. Origin departments are read from the local workbook; no internal agency addresses or professional data are published.",
+  "base_commit": "1ed534ed1b46df2aebbe2c0c0e161ccf7b6120e7",
   "blobs": {
-    "site/liv/dashboard.js": "7c4841e4293b80ccc4bbf7a382e214ba68bc32c7",
+    "site/liv/dashboard.js": "88c948fada2d746b758d700a55c9a002ec37b8cc",
     "site/liv/fast_sparse.py": "3f568b60297920c6aeee3fd8722032d8a274ae2b",
-    "site/liv/index.html": "c67b23c3f1e24689a7aa6097a3d49381556714d6",
+    "site/liv/index.html": "d3dd21c373328bfa9afedadcfa0566210a4742bf",
     "site/liv/licences/COPYING": "94a9ed024d3859793618152ea559a168bbcbb5e2",
     "site/liv/licences/COPYING.LESSER": "65c5ca88a67c30becee01c5a8816d964b03862f9",
     "site/liv/pyxlsb/__init__.py": "c53ce8061fce062a3f7fada200a61fb965126a15",
@@ -17,20 +17,21 @@
     "site/liv/qualifications.py": "e97f07c655150ce6553340db44123ce39cdb6d01",
     "site/liv/raw_rules.py": "53d310e335ab3feb27c3056f4741ceeb0f6c935b",
     "site/liv/session.js": "74e26ad0bc3ab9edce60586d58b7fcc74400d735",
-    "site/liv/site2f.py": "80b549080e4e0419f6eae61eabe2f3605f29681c",
+    "site/liv/site2f.py": "ba8a7b87697077c348a7490483d2668a6bb48848",
     "site/liv/source_headers.json": "f0c7403092559b494ef975fa5fb94afcfb6bbc92",
     "site/liv/structural.py": "9a94c2046e56f28af3bac629431852adc5d08a2d",
     "site/liv/worker.js": "658340bca3169c92d4b2edfd26523aef79c345e3",
-    "synthetic_liv.py": "bdfd840ff66302f4ac54d6154b8fa0abc2dcce72",
+    "synthetic_liv.py": "84e36085df33a4ce65036118d764a94278e8c517",
     "test_liv_native.py": "d6de7f812efd16afb2f04cbe45a278e28283140c",
-    "test_liv_wasm.py": "f6db6cc01c6299e4d87cd21c9b8076d430362bfc",
+    "test_liv_wasm.py": "98794e05caa924c2d2fcaa1a4ce9c9a2ef0aa0b0",
     "server.mjs": "69c4c3dcacec13d92e1dda53f0247e85a305c5bf",
     "site/index.html": "6c2439922938aa5b3fe6e9aca1113ee0d884b594",
     "site/portal.js": "5d475ea3bb40721af9aa595d12c8984cc3d00b8e",
     "test_server.mjs": "409ceec0b835e5e1b6aec8f56b0959a7ddbdb7fd",
-    ".github/workflows/wasm-recipe.yml": "a0876516dd0468abfa355323076e91551a2933da",
+    ".github/workflows/wasm-recipe.yml": "aef158f07bea29009b012a6ec30c9bf927502694",
     "site/liv/group_reference.py": "07a428eab959830f1749227336b1a1af91747958",
     "synthetic_liv_vba.py": "6825000231cdd986b21a177125ed802db83a972f",
-    "test_liv_vba.py": "85a3efaf8c8b282fbf1dca81d212f651447166b4"
+    "test_liv_vba.py": "85a3efaf8c8b282fbf1dca81d212f651447166b4",
+    "test_liv_network.py": "1b1e017b5884c02f23b57e118a73746a72892454"
   }
 }
