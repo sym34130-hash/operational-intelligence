@@ -92,6 +92,12 @@ def eqsnap(s,v):
  e=encode_snapshot(v)
  return s==e or (v is None and s=='S:') # pyxlsb may not distinguish empty cached formula text; native VBA compares exact type.
 
+def exact_counter(v):
+ # Technical publication counters must not be silently truncated.
+ n=int(v)
+ need(not isinstance(v,float) or v==n,'Compteur technique non entier')
+ return n
+
 def read2f(w,rows,ko_raw,derived,counts,physical,dups,last):
  need(w.sheets==['BDDliv','Traitement KO'],'Deux feuilles physiques BDDliv et Traitement KO requises')
  q={};ap={};cats={};mt={};services=[];catalog={};meta={};archives=[];snaps=set();snap_count=0;source_fields={r[0]:r for r in rows if r[12][-1]=='0'}
@@ -119,7 +125,7 @@ def read2f(w,rows,ko_raw,derived,counts,physical,dups,last):
  need(meta.get(17,0) in (0,False),'Système de dates 1904 non couvert par cette passerelle')
  need(meta.get(1)=='LIV-SITE-2F-RC1' and meta.get(2)=='PRET','Classeur non actualisé ou publication incomplète')
  need(len(catalog)==9 and len(set(catalog.values()))==9,'Catalogue invalide')
- need(set(q)==set(ko_raw)==set(ap)==snaps and len(mt)==int(meta[12]) and len(archives)==int(meta[13]),'Registre incomplet')
+ need(set(q)==set(ko_raw)==set(ap)==snaps and len(mt)==exact_counter(meta[12]) and len(archives)==exact_counter(meta[13]),'Registre incomplet')
  for k,v in q.items():
   need(valid(*ap[k][:3],services),'Qualification appliquée invalide')
   need(v[3]==control(*v[:3],services),'Statut contrôle divergent')
@@ -128,7 +134,7 @@ def read2f(w,rows,ko_raw,derived,counts,physical,dups,last):
   if cat:cats[k]=catalog.get(cat,cat)
  neu=sum(neutral(v) for v in ap.values());pending=sum(v[:3]+[v[4]]!=ap[k] for k,v in q.items())
  expected={4:len(q),5:physical,6:len(rows),7:len(q),8:neu,9:counts.get('hors_zone',0),10:counts.get('attente',0),11:dups,12:len(mt),13:len(archives),15:last}
- for i,v in expected.items():need(int(meta.get(i,-1))==v,'Compteur technique divergent Q'+str(i))
+ for i,v in expected.items():need(exact_counter(meta.get(i,-1))==v,'Compteur technique divergent Q'+str(i))
  for r in rows:
   k=r[0];ok=int(r[12][-1]);n=neutral(ap[k]) if not ok else 0;dv=derived[k]
   need(dv[:4]==[ok,'OK',n,ok+n],'Colonnes métier BDD divergentes')

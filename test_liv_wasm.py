@@ -5,6 +5,7 @@ from playwright.sync_api import sync_playwright, expect
 from synthetic_liv import build
 from synthetic_liv_vba import attach, REFERENCE
 from test_liv_network import verify_network
+from test_liv_counters import fractional_fixture
 ROOT=Path(__file__).resolve().parent
 PROD='e5a2db4acb721e6c12e872047e1d20a8c9b55b497ef7b943f43562d6f2801c95'
 SYN=hashlib.sha256(REFERENCE).hexdigest()
@@ -13,7 +14,7 @@ def ck(name,test):
  assert test,name
  checks.append(name);print('PASS',name,flush=True)
 with tempfile.TemporaryDirectory() as td, sync_playwright() as pw:
- tmp=Path(td);fixture=tmp/'valid.xlsb';bad=tmp/'invalid.xlsb';expected=build(fixture);build(bad,invalid=True);attach(fixture);attach(bad)
+ tmp=Path(td);fixture=tmp/'valid.xlsb';bad=tmp/'invalid.xlsb';expected=build(fixture);build(bad,invalid=True);attach(fixture);attach(bad);fraction=tmp/'fraction.xlsb';fractional_fixture(fraction);attach(fraction)
  subprocess.run(['openssl','req','-x509','-newkey','rsa:2048','-nodes','-keyout',str(tmp/'key.pem'),'-out',str(tmp/'cert.pem'),'-days','1','-subj','/CN=localhost','-addext','subjectAltName=DNS:localhost'],check=True,capture_output=True)
  password='synthetic-recipe-password';env=dict(os.environ,OI_E2E_TMP=td,OI_E2E_PASSWORD=password)
  browser=pw.chromium.launch(headless=True);errors=[];requests=[]
@@ -40,7 +41,7 @@ with tempfile.TemporaryDirectory() as td, sync_playwright() as pw:
     page.locator('[data-page='+name+']').click();ck('view '+name,state()['page']==name and state()['stats']==s)
    verify_network(page,s,expected['trips'],ck)
    page.locator('[data-page=dist]').click();ck('matrix page 1',page.locator('[data-matrix-key]').count()==10);page.locator('#matrixNext').click();ck('matrix page 2',page.locator('[data-matrix-key]').count()==5);page.locator('#matrixPrev').click();ck('matrix returns to page 1',page.locator('[data-matrix-key]').count()==10)
-   page.locator('#livReopen').click();load(bad,drop=True);ck('invalid import preserves valid state',state()['stats']==s and 'Import refusé' in page.locator('#livNotice').inner_text());page.locator('#livReopen').click();load(fixture);ck('identical file cache',state()['stats']==s and 'identique' in page.locator('#livNotice').inner_text());page.reload();expect(page.locator('#livNotice')).to_contain_text('session restaurée',timeout=600000);expect(page.locator('#livLoad')).to_be_enabled(timeout=600000);ck('encrypted tab restoration',state()['stats']==s)
+   page.locator('#livReopen').click();load(bad,drop=True);ck('invalid import preserves valid state',state()['stats']==s and 'Import refusé' in page.locator('#livNotice').inner_text());page.locator('#livReopen').click();load(fraction);ck('fractional technical counter rejected, prior result retained',state()['stats']==s and 'Compteur technique non entier' in page.locator('#livNotice').inner_text());page.locator('#livReopen').click();load(fixture);ck('identical file cache',state()['stats']==s and 'identique' in page.locator('#livNotice').inner_text());page.reload();expect(page.locator('#livNotice')).to_contain_text('session restaurée',timeout=600000);expect(page.locator('#livLoad')).to_be_enabled(timeout=600000);ck('encrypted tab restoration',state()['stats']==s)
    page.locator('#livReopen').click()
    with page.expect_navigation():page.locator('#livClear').click()
    expect(page.locator('#livLoad')).to_be_enabled(timeout=600000);ck('cache clear',page.locator('#livHost').is_hidden());page.goto(origin+'/');ck('three independent modules',all(page.locator('a[href="/'+m+'/"]').count()==1 for m in ['liv','factu','driver']));ck('same-origin reads, no workbook POST',all(u.startswith(origin+'/') and (m in ('GET','HEAD') or u.endswith('/api/login')) for m,u in requests));ctx.close()
