@@ -32,7 +32,7 @@
     "site/liv/group_reference.py": "07a428eab959830f1749227336b1a1af91747958",
     "synthetic_liv_vba.py": "6825000231cdd986b21a177125ed802db83a972f",
     "test_liv_vba.py": "85a3efaf8c8b282fbf1dca81d212f651447166b4",
-    "test_liv_network.py": "1b1e017b5884c02f23b57e118a73746a72892454",
+    "test_liv_network.py": "24a8d3e2288399766c1aac4f052caa50451bb59e",
     "test_liv_counters.py": "a2a5db4249d3a72d9148b638752a9452b5dd8230",
     "site/factu/index.html": "b6d247012ca59d569fedf332ea20c00947b431d6",
     "test_e2e_wasm.py": "7295c47166ba278eca449e55668b910ba83b9526"
