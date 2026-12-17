@@ -111,3 +111,30 @@ def detail(model,filters,view,mode='remaining',anomaly='',dep='',agency='',date_
         calendar_rows.sort(key=lambda r:(-sum(v>0 for v in r[2]),-sum(r[2]),r[0],r[1]))
         out['recurrence_calendar']={'weeks':calendar_weeks,'rows':calendar_rows}
     out['compute_ms']=round((time.perf_counter()-t)*1000,2);return out
+
+def structural_profiles(model,filters,date_axis='pickup',start='',end='',all_history=False):
+    """Optional read-only projection; use the existing history scope and ISO pickup weeks."""
+    fs={k:v for k,v in filters.items() if v}
+    if all_history:
+        fs={k:v for k,v in fs.items() if k not in ('month','week','year')};start=end=''
+    def selected():
+        for f in model['facts'].values():
+            if f['state']=='PENDING' or (fs and any(f[d]!=v for d,v in fs.items())) or not in_dates(f,date_axis,start,end):continue
+            yield f
+    observed={f['extra'][0] for f in selected()}
+    window=[]
+    if len(observed)>=2:
+        lo,hi=min(observed),max(observed)
+        first=date.fromisocalendar(int(lo[:4]),int(lo[-2:]),1);last=date.fromisocalendar(int(hi[:4]),int(hi[-2:]),1)
+        cur=max(first+timedelta(weeks=1),last-timedelta(weeks=8))
+        while cur<last:
+            iso=cur.isocalendar();window.append(f'{iso.year}-S{iso.week:02d}');cur+=timedelta(weeks=1)
+    indices={w:i for i,w in enumerate(window)};groups={}
+    if len(window)>=4:
+        for f in selected():
+            week,_,_,_,did,dname,*_=f['extra'];i=indices.get(week)
+            if i is None:continue
+            key=(did,dname)
+            if key not in groups:groups[key]=[[0,0] for _ in window]
+            cell=groups[key][i];cell[0]+=1;cell[1]+=int(f['state']==0)
+    return {'weeks':window,'rows':[[*k,cells] for k,cells in groups.items() if any(c[1] for c in cells)]}

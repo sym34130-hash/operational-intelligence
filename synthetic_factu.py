@@ -18,7 +18,7 @@ def sheet(rows):
             if v is None:continue
             out.append(rec(6 if isinstance(v,str) else 5,U(k)+U(0)+(ws(v) if isinstance(v,str) else struct.pack('<d',v))))
     return b''.join(out+[rec(0x192)])
-def build(path,invalid=False):
+def build(path,invalid=False,wide=False):
     names=['BDDfactu','Traitement KO']
     bdd={1:{i:('N° Position' if i==29 else 'Nb Pos. OTIF' if i==48 else 'BDD '+str(i)) for i in range(56)}}
     ko={1:{21:'FCC-FACTU-LITE-NEUF-1'},2:{21:'PRET'},4:{21:7},5:{21:3},6:{i:('N° Position' if i==0 else 'KO '+str(i)) for i in range(20)}}
@@ -27,6 +27,7 @@ def build(path,invalid=False):
         if i<=10:ko[i][23]='Service '+str(i-1)
     ko[2][26]='Action fictive';ko[2][27]='Oui'
     data=[('2026-01-05',0,'Ponctualité Heure','A','FR47'),('2026-01-05',1,'','A','FR47'),('2026-01-12',0,'Qualité','A','FR33'),('2026-01-12',1,'','B','FR33'),('2026-02-02',0,'Ponctualité Jour','B','FR47'),('2026-02-02',1,'','B','FR47'),('2026-02-02',None,'','B','FR47')]
+    if wide:data=[('2026-01-05' if i<2 else '2026-01-26' if i<4 else '2026-03-02',*row[1:]) for i,row in enumerate(data)]
     j=7
     for i,(ds,state,motif,g,dep) in enumerate(data,1):
         d=date.fromisoformat(ds);serial=(d-date(1899,12,30)).days

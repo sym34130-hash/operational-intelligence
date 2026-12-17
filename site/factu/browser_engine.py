@@ -4,7 +4,7 @@ from pathlib import Path
 
 from factu_import import XLSB,key,text,number,cached_status,expected_aw,qualification
 
-from factu_views import extras,registry,detail,in_dates,action_catalog
+from factu_views import extras,registry,detail,in_dates,action_catalog,structural_profiles
 
 ROOT=Path(__file__).resolve().parent
 
@@ -279,6 +279,8 @@ class BrowserAPI:
                 for d in (start,end):
                     if d and dt.date.fromisoformat(d).isoformat()!=d:raise ValueError()
                 if start and end and start>end:raise ValueError()
+                if v=='history' and q.get('structural',['0'])[0]=='1':
+                    full=q.get('all_history',['0'])[0]=='1';return self.send_analysis(m,cached(m,('structural',tuple(fs.items()),ax,start,end,full),lambda:structural_profiles(m,fs,ax,start,end,full)))
                 args=(v,mode,an,dep,ag,ax,start,end,q.get('all_history',['0'])[0]=='1');return self.send_analysis(m,cached(m,('detail',tuple(fs.items()),args),lambda:detail(m,fs,*args)))
             except ValueError:return self.send(400,{'error':'Filtre non reconnu'})
         if u.path=='/api/scope':

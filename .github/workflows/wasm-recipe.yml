@@ -1,7 +1,7 @@
 name: Factu — regression and real WASM recipe
 on:
   push:
-    branches: [v0.8-performance-candidate, v0.9-premium-candidate, v0.9.1-nav-contrast, v1.0-ux-candidate, v1.1-intelligence-candidate, v1.1.1-certification-candidate, v1.1.2-matrix-readability, liv-v1-integration-candidate, liv-v1.0.1-single-import, liv-v1.1-qs-network, liv-v1.1.1-integrity-candidate, liv-v1.2-ui-harmonisation]
+    branches: [v0.8-performance-candidate, v0.9-premium-candidate, v0.9.1-nav-contrast, v1.0-ux-candidate, v1.1-intelligence-candidate, v1.1.1-certification-candidate, v1.1.2-matrix-readability, liv-v1-integration-candidate, liv-v1.0.1-single-import, liv-v1.1-qs-network, liv-v1.1.1-integrity-candidate, liv-v1.2-ui-harmonisation, liv-v1.3-otif-levers]
 permissions:
   contents: read
 jobs:
@@ -14,6 +14,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - run: npm ci --ignore-scripts --no-audit --no-fund && npm run build && npm test
+      - run: node test_oi_levers.mjs
       - name: Check committed dependency lock
         run: git diff --exit-code -- package.json package-lock.json && npm ls --all
       - run: node test_visual_lot1.mjs && node test_visual_lot2.mjs && node test_v10_rankings.mjs

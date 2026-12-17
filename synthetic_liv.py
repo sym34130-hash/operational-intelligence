@@ -21,11 +21,11 @@ def sheet(rows):
             else:out.append(rec(5,U(k-1)+U(0)+struct.pack('<d',v)))
     return b''.join(out+[rec(0x192)])
 
-def build(path,invalid=False,trips=15):
+def build(path,invalid=False,trips=15,week_span=4):
     assert trips>=5
     hdr=json.loads((ROOT/'site/liv/source_headers.json').read_text()); b={1:dict(enumerate(hdr,1))}; ko={}; records=[]; neu=0
     def raw(i,j,kind,key=None):
-        v=[None]*50;v[29]=key or f'SYNTH-{i:04d}-{j}';v[5]='0058' if i%5==0 else 'AGENCE-A' if i%2 else 'AGENCE-B';v[9]=v[5];v[16]='Expediteur fictif '+str(i%3);v[15]='E'+str(i%3);v[17]='FR33' if j==1 else ('FR33' if i%2 else 'FR44') if j==2 else (None if i%3==0 else 'BE90' if i%3==1 else 'FR44');v[20]='DEST-'+str(i%7);v[21]='Destinataire fictif '+str(i%7);v[24]='FR00';v[25]='000';v[26]='VILLE FICTIVE';v[27]='Local';v[28]=f'VOYAGE-{i:04d}';v[31]='FR';v[32]='Open';v[37]=46331+7*(i%4);v[44:49]=[1,1,1,1,1];v[42]='OK';v[43]='Aucun';
+        v=[None]*50;v[29]=key or f'SYNTH-{i:04d}-{j}';v[5]='0058' if i%5==0 else 'AGENCE-A' if i%2 else 'AGENCE-B';v[9]=v[5];v[16]='Expediteur fictif '+str(i%3);v[15]='E'+str(i%3);v[17]='FR33' if j==1 else ('FR33' if i%2 else 'FR44') if j==2 else (None if i%3==0 else 'BE90' if i%3==1 else 'FR44');v[20]='DEST-'+str(i%7);v[21]='Destinataire fictif '+str(i%7);v[24]='FR00';v[25]='000';v[26]='VILLE FICTIVE';v[27]='Local';v[28]=f'VOYAGE-{i:04d}';v[31]='FR';v[32]='Open';v[37]=46331+7*(i%week_span);v[44:49]=[1,1,1,1,1];v[42]='OK';v[43]='Aucun';
         if kind=='hour':v[46:49]=[0,0,0];v[43]='Ponctualité Heure'
         if kind=='quality':v[42]='OR';v[48]=0
         if kind=='waiting':v[42]=None;v[48]=None
