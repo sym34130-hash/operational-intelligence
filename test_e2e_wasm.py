@@ -330,6 +330,13 @@ def run(source=None,reference=None,report=None,screenshots=None):
                     expect(panel.locator('tbody tr')).to_contain_text('1 / 1')
                     expect(panel.locator('tbody tr')).to_contain_text('Données insuffisantes')
                     expect(panel.locator('th').last).to_have_text('2026-S09')
+                    expect(panel.locator('.oi-feature-blue-key')).to_contain_text('Bleu : moins de 20 positions')
+                    blue=panel.locator('.oi-low-volume');assert blue.count()==1
+                    expect(blue.first).to_have_css('background-color','rgb(219, 234, 254)');expect(blue.first).to_have_css('color','rgb(30, 64, 175)')
+                    expect(blue.first.locator('small')).to_have_css('color','rgb(30, 64, 175)')
+                    threshold=panel.locator('input[type=number]').first;threshold.fill('1');threshold.dispatch_event('change');expect(blue).to_have_count(0)
+                    expect(panel.locator('.oi-feature-blue-key')).to_contain_text('Bleu : moins de 1 positions')
+                    threshold.fill('20');threshold.dispatch_event('change');expect(blue).to_have_count(1);totals();check('Structural blue legend follows volume threshold without changing totals')
                     panel.locator('input[type=search]').fill('no-match-fictif');expect(panel.locator('tbody tr')).to_have_count(0)
                     panel.locator('input[type=search]').fill('');expect(panel.locator('tbody tr')).to_have_count(1)
                     totals();check('Structural real WASM projection exact initial KO including neutralized position')
