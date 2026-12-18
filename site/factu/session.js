@@ -10,10 +10,25 @@ const OIFactu=(()=>{
   function call(kind,args={},transfer=[],stage=null){if(dead)return Promise.reject(Error('Moteur local arrêté'));let id=++serial;return new Promise((resolve,reject)=>{let timer=setTimeout(()=>fail('Délai de calcul local dépassé'),kind==='query'?120000:600000);jobs.set(id,{resolve,reject,stage,timer});try{worker.postMessage({id,kind,...args},transfer)}catch(e){clearTimeout(timer);jobs.delete(id);reject(e)}})}
   return {call,close:()=>fail('Moteur remplacé'),get dead(){return dead}};
  }
- function notice(text){cacheNotice=text;document.getElementById('oi-cache-status').textContent=text;}
+ let identity='';
+ function rejectFile(file,reason){
+  const keep=active&&!active.dead;
+  needsRecovery=true;
+  document.body.classList.add('initial-loading','results-unavailable');
+  document.body.classList.remove('results-loading','oi-present');
+  const message=$('oi-refusal');
+  message.textContent='Import refusé pour « '+file.name+' ». '+reason+(keep?' Base inchangée · '+identity:' Aucune base active.');
+  message.hidden=false;
+  $('oi-return').hidden=!keep;
+  $('import-alert').hidden=true;
+  message.focus();
+ }
+ function notice(text){cacheNotice=text;document.getElementById('oi-cache-status').textContent=(identity?'Base active · '+identity+' · ':'')+text;}
  function lock(v){busy=v;for(const id of ['reload','oi-clear','oi-file','oi-choose'])document.getElementById(id).disabled=v;document.getElementById('oi-drop').setAttribute('aria-busy',String(v));document.getElementById('oi-import-progress').hidden=!v;}
  async function load(file,restored=false){
-  if(busy||!file)return;const old=active;lock(true);state={phase:old?'reloading':'loading',stage:'Préparation du classeur',error:null,generation:state.generation};
+  if(busy||!file)return;const old=active;lock(true);
+  $('oi-refusal').hidden=true;$('oi-return').hidden=true;
+  document.body.classList.add('initial-loading');state={phase:old?'reloading':'loading',stage:'Préparation du classeur',error:null,generation:state.generation};
   oiClearFocus();oiResetKoFocus();oiBriefTarget=null;reloading=true;needsRecovery=true;++seq;status('Calcul…');let alert=$('import-alert');alert.hidden=false;alert.textContent=state.stage+'…';$('oi-import-name').textContent=file.name;$('oi-import-stage').textContent=state.stage;
   try{
    await analysisTail;
@@ -22,6 +37,7 @@ const OIFactu=(()=>{
    await candidate.call('init',{},[],stage);
    const buf=await file.arrayBuffer();const result=await candidate.call('import',{name:file.name,buffer:buf,loadedAt:restored?new Date(file.lastModified).toISOString():null},[buf],stage);
    if(!result.generation)throw Error('Import non confirmé');
+   identity=file.name+' · '+result.raw.toLocaleString('fr-FR')+' lignes · Dernier enlèvement le '+result.last_pickup.split('-').reverse().join('/');
    active=candidate;candidate=null;old?.close();state={phase:'ready',stage:'Import terminé',generation:result.generation,error:null};
    $('oi-import-stage').textContent='Préparation du tableau de bord';if(restored)notice('BDD restaurée depuis cette session.');
    else{
@@ -31,10 +47,15 @@ const OIFactu=(()=>{
    await recoverImport();document.body.classList.remove('initial-loading');page=1;
   }catch(e){candidate?.close();candidate=null;state={phase:'error',stage:'Import refusé',error:e.message,generation:old&&!old.dead?state.generation:null};if(active&&active.dead)active=null;
    if(restored){try{await OISessionCache.clear('factu')}catch{}notice('Restauration refusée : réimporter le classeur.');}
-   if(active&&!active.dead){try{await recoverImport();alert.hidden=false;alert.textContent='Import refusé — dernière BDD valide conservée. '+e.message;}catch{status('Calcul non disponible. Réimporter.',true);}}
-   else{needsRecovery=true;alert.hidden=false;alert.textContent='Import non confirmé : '+e.message;status('Import non confirmé. Choisir un classeur XLSB.',true);}
+   const reason=/BadZipFile|not a zip|ZipError/i.test(e.message)?'Classeur illisible. Vérifiez le fichier XLSB dans Excel.':e.message.replace(/^.*?ValueError: /,'');
+   if(active!==old&&active){
+    active.close();active=null;identity='';notice('Affichage indisponible. Réimportez le classeur.');
+    try{await OISessionCache.clear('factu')}catch{}
+   }
+   rejectFile(file,reason);
+   return;
   }finally{reloading=false;lock(false)}
-  if(active&&!active.dead&&!needsRecovery){await refresh();if(state.phase==='error'){alert.hidden=false;alert.textContent='Import refusé — dernière BDD valide conservée. '+state.error;}}
+  if(active&&!active.dead&&!needsRecovery)await refresh();
  }
  async function request(path,opts={}){
   if(path==='/api/progress')return {...state};
@@ -44,7 +65,21 @@ const OIFactu=(()=>{
   catch(e){if(active?.dead){state.phase='error';state.error=e.message;state.generation=null;}throw e;}
  }
  async function start(){
-  function pick(){if(!busy)$('oi-file').click()}function choose(f){if(!f||busy)return;if(!/\.xlsb$/i.test(f.name)){$('import-alert').hidden=false;$('import-alert').textContent='Choisissez un classeur Excel au format XLSB (.xlsb).';return}void load(f)}$('reload').onclick=pick;$('oi-choose').onclick=pick;$('oi-file').onchange=e=>{let f=e.target.files[0];e.target.value='';choose(f)};const drop=$('oi-drop');for(const event of ['dragenter','dragover'])drop.addEventListener(event,e=>{e.preventDefault();if(!busy)drop.classList.add('oi-drag')});for(const event of ['dragleave','drop'])drop.addEventListener(event,e=>{e.preventDefault();drop.classList.remove('oi-drag');if(event==='drop'&&!busy){const files=e.dataTransfer.files;if(files.length!==1){$('import-alert').hidden=false;$('import-alert').textContent='Déposez un seul classeur Excel.';return}choose(files[0])}});
+  const panel=document.createElement('div');
+  panel.innerHTML='<p id="oi-refusal" role="alert" tabindex="-1" hidden></p><button id="oi-return" type="button" hidden>Revenir à la base précédente</button>';
+  $('oi-drop').before(panel);
+  $('oi-refusal').style.cssText='color:#862b12;background:#fff2e8;border-left:4px solid #b54708;padding:14px;overflow-wrap:anywhere;line-height:1.55';
+  $('oi-return').style.marginBottom='14px';
+  $('oi-cache-status').style.cssText='overflow-wrap:anywhere;font-weight:600;line-height:1.5';
+  $('oi-return').onclick=async()=>{
+   if(busy||!active||active.dead)return;
+   lock(true);reloading=true;state.phase='ready';state.error=null;
+   try{await recoverImport();$('oi-refusal').hidden=true;$('oi-return').hidden=true;notice(cacheNotice);}
+   catch(e){$('oi-refusal').textContent='Retour impossible. Réimportez le classeur.';return}
+   finally{reloading=false;lock(false)}
+   await refresh();
+  };
+  function pick(){if(!busy)$('oi-file').click()}function choose(f){if(!f||busy)return;if(!/\.xlsb$/i.test(f.name)){rejectFile(f,'Choisissez un fichier XLSB.');return}void load(f)}$('reload').onclick=pick;$('oi-choose').onclick=pick;$('oi-file').onchange=e=>{let f=e.target.files[0];e.target.value='';choose(f)};const drop=$('oi-drop');for(const event of ['dragenter','dragover'])drop.addEventListener(event,e=>{e.preventDefault();if(!busy)drop.classList.add('oi-drag')});for(const event of ['dragleave','drop'])drop.addEventListener(event,e=>{e.preventDefault();drop.classList.remove('oi-drag');if(event==='drop'&&!busy){const files=e.dataTransfer.files;if(files.length!==1){rejectFile({name:'sélection multiple'},'Déposez un seul classeur Excel.');return}choose(files[0])}});
   $('oi-clear').onclick=async()=>{if(busy)return;$('oi-session-menu').open=false;lock(true);try{await OISessionCache.clear('factu');active?.close();location.reload()}catch{notice('Effacement non confirmé. Fermer cet onglet.');lock(false)}};
   $('reload').textContent='Changer de fichier';$('source').textContent='Aucun classeur chargé';$('notice').textContent='Consultation locale · aucune donnée envoyée au serveur.';
   lock(true);try{const file=await OISessionCache.restore('factu');lock(false);if(file){await load(file,true);return}notice('Aucune BDD de session.');}catch{notice('Cache local indisponible. Importer le fichier.');}finally{lock(false)}
