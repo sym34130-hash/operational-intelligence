@@ -67,10 +67,9 @@ class Workbook(object):
     name = self._sheets[idx - 1][0]
     target = self._sheets[idx - 1][1].split('/')
 
-    temp = TemporaryFile()
-    with self._zf.open('xl/{}/{}'.format(target[0], target[-1]), 'r') as zf:
-      temp.write(zf.read())
-      temp.seek(0, os.SEEK_SET)
+    # Keep one bounded decompression buffer, including on large replacement files.
+    from io import BufferedReader
+    temp = BufferedReader(self._zf.open('xl/{}/{}'.format(target[0], target[-1]), 'r'), buffer_size=262144)
 
     if rels:
       rels_temp = TemporaryFile()
