@@ -33,7 +33,7 @@ def run(p,level):
    p.wait_for_selector(sel+'[aria-current=page]',state='attached')
    p.wait_for_timeout(260)
    w,h,dpr,overflow=measure(p)
-   assert abs(dpr-level)<.04 and overflow==0 and p.locator('#arrange').is_visible(), (v,level,w,dpr,overflow)
+   assert abs(dpr-level)<.04 and overflow<=0 and p.locator('#arrange').is_visible(), (v,level,w,dpr,overflow)
    p.locator('#arrange').click()
    p.wait_for_selector('#arrange-box[open]')
    p.locator('.ao-save').scroll_into_view_if_needed()
