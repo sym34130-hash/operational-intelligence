@@ -9,7 +9,7 @@ from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.common.action_chains import ActionChains
-subprocess.run([sys.executable,str(Path(__file__).with_name('synthetic.py'))],check=True)
+subprocess.run([sys.executable,'-X','utf8',str(Path(__file__).with_name('synthetic.py'))],check=True)
 root=Path.cwd()
 class Local(SimpleHTTPRequestHandler):
  def __init__(self,*args):super().__init__(*args,directory=str(root/'site'))
@@ -55,12 +55,21 @@ def ready():
 try:
  print(browser,d.capabilities.get('browserVersion'),flush=True)
  for t in ('factu','liv'):
+  print(browser,t,'import',flush=True)
   d.get(url+'/'+t+'/')
   liv=t=='liv'
   inp='#livFile' if liv else '#oi-file'
   wait.until(lambda _:el(inp).is_enabled())
-  el(inp).send_keys(str(root/'synthetic'/(t+'-multi.xlsb')))
-  ready()
+  sample=root/'synthetic'/(t+'-multi.xlsb')
+  if browser=='safari':
+   # Exercise the actual change handler. A chooser dialog cannot run unattended on this runner.
+   import base64
+   run("const dt=new DataTransfer(),field=document.querySelector(arguments[0]);dt.items.add(new File([Uint8Array.from(atob(arguments[1]),s=>s.charCodeAt(0))],arguments[2]));field.files=dt.files;field.dispatchEvent(new Event('change',{bubbles:true}))",inp,base64.b64encode(sample.read_bytes()).decode(),sample.name)
+  else:el(inp).send_keys(str(sample))
+  try:ready()
+  except Exception:
+   print('Synthetic import status',run('return document.body.innerText.slice(0,400)'),flush=True)
+   raise
   for v in (['home','dist','diag','net','history','ko','data'] if liv else ['menu','pilot','diagnostic','network','history','ko','data']):
    click('button[data-'+('page' if liv else 'view')+'="'+v+'"]')
    time.sleep(.5);ready()

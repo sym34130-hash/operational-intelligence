@@ -1,0 +1,2 @@
+# Keep inline scripts byte-stable for CSP on Windows, macOS and Linux.
+*.html text eol=lf
