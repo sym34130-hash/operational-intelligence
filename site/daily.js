@@ -126,13 +126,13 @@
  close.onclick=()=>modal.close();top.append(title,close);modal.append(top,body);document.body.append(modal);
  modal.addEventListener('close',()=>body.replaceChildren());
  const tips={
-  menu:['Cockpit','Vérifiez la période. Ouvrez « À qualifier » pour retrouver les positions dans Excel. Sélectionnez une carte pour comprendre les écarts.'],
+  menu:['Cockpit','Choisissez un mois dans « Période » pour le comparer au précédent. « À qualifier » ouvre les positions à retrouver dans Excel. Le premier motif décrit un écart, sans attribuer de responsabilité.'],
   pilot:['Performance','Croisez volume et taux de KO restants. Consultez le classement des expéditeurs pour situer leur contribution.'],
   dist:['Performance','Repérez les voyages qui cumulent un volume et un taux de KO élevés. Ouvrez leur détail avant de contacter une agence.'],
   diagnostic:['Diagnostic','Partez du motif, puis vérifiez les responsabilités et les actions enregistrées. Un motif seul ne désigne aucun responsable.'],
   diag:['Diagnostic','Consultez les responsabilités appliquées, puis les actions. Les codes AQ permettent de retrouver les anomalies par expéditeur.'],
-  network:['QS réseau','Vérifiez la mesure indiquée sur la carte, puis choisissez un département et une agence pour examiner les destinataires.'],
-  net:['QS réseau','La couleur mesure le nombre de KO initiaux des départements expéditeurs. Sélectionnez un département puis comparez les agences en volume et en taux.'],
+  network:['Performance des agences','Le classement des agences de livraison se trie indépendamment de la carte. Choisissez le nombre de KO pour la charge, le taux pour la fréquence ou les positions pour le volume traité.'],
+  net:['Performance des agences','Le réseau des agences de facturation exclut Agen. La prestation locale figure à part. La carte montre les KO avant neutralisation par département expéditeur. Le classement propose trois tris.'],
   history:['Historique','Comparez des périodes de même durée. Le dernier mois peut être incomplet. Vérifiez les semaines concernées avant de conclure à une récurrence.'],
   ko:['Traitement KO','Recherchez le numéro de position. Les filtres du registre affinent la liste. Pour modifier une qualification, retrouvez la position dans Excel, actualisez et enregistrez le classeur, puis réimportez-le.'],
   data:['Données','Contrôlez le fichier actif, sa date et ses volumes avant le point d’équipe. Cet onglet couvre le classeur complet, quels que soient les filtres.']
@@ -165,8 +165,8 @@
   defs.append(make('summary','Comprendre les indicateurs'),dl);
   for(const [term,desc] of [
    ['OTIF final','Part des positions éligibles conformes après les neutralisations appliquées.'],
-   ['KO initiaux','Positions en écart avant neutralisation.'],
-   ['KO restants','KO initiaux après retrait des positions neutralisées. Une position qualifiée peut rester en écart.'],
+   ['KO avant neutralisation','Aussi appelés KO initiaux. Toutes les positions initialement en écart.'],
+   ['KO après neutralisation','Aussi appelés KO restants. Une position qualifiée peut rester en écart.'],
    ['À qualifier',liv?'KO initiaux dont la responsabilité appliquée reste à renseigner.':'KO initiaux dont le contrôle indique « À qualifier ».'],
    liv?['Saisies non appliquées','Une saisie Excel diffère de l’état appliqué. Vérifiez le classeur et son actualisation.']:['Récurrence du cockpit','Au moins deux semaines consécutives avec KO initiaux, sur les douze dernières semaines renseignées au maximum.'],
    ['Organiser','Déplacez les blocs, puis enregistrez. Pour revenir à la disposition initiale, choisissez « Ordre par défaut » et enregistrez.']
@@ -182,4 +182,151 @@
    btn.dataset.section=id;btn.onclick=()=>explain(id,liv);
   }
  }};
+})();
+
+// Monthly context has no effect on dashboard filters. All numbers are provided by the current import.
+(()=>{
+ 'use strict';
+ const months=['Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août','Septembre','Octobre','Novembre','Décembre'];
+ const label=key=>{
+  const parts=/^(\d{4})-(0[1-9]|1[0-2])$/.exec(key);
+  if(parts)return months[+parts[2]-1]+' '+parts[1];
+  const week=/^(\d{4})-S(\d{2})$/.exec(key);
+  return week?'Semaine '+week[2]+' · '+week[1]:String(key||'');
+ };
+ const periodName=key=>label(key).replace(/ \d{4}$/,'');
+ const count=new Intl.NumberFormat('fr-FR'),decimal=new Intl.NumberFormat('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2});
+ const pct=x=>decimal.format(x)+' %';
+ const el=(tag,txt,cls='')=>{const n=document.createElement(tag);if(txt)n.textContent=txt;if(cls)n.className=cls;return n};
+ const style=el('style',`
+ #rc-month-dialog {padding:0;width:min(482px,94vw);max-width:94vw;max-height:88dvh;margin:auto;border:1px solid #c9dbdf;border-radius:17px;color:#143442;background:white;box-shadow:0 20px 70px #041e3450;font:14px/1.45 system-ui;text-align:left;overflow:auto;overscroll-behavior:contain}
+ #rc-month-dialog::backdrop{background:#0b223997}
+ #rc-month-dialog header{display:flex;align-items:center;justify-content:space-between;gap:8px;position:sticky;top:0;padding:14px 18px;background:#eff7f6;color:#102e3e;box-shadow:none;border:0;height:auto}
+ #rc-month-dialog h2{color:#133646;margin:0;font:700 19px/1.3 system-ui;letter-spacing:-.3px}
+ #rc-month-dialog section{padding:16px 18px;background:white}
+ #rc-month-dialog p{color:#385664;margin:3px 0 15px;font:14px/1.45 system-ui}
+ #rc-month-dialog .rc-diff{color:#112f40;font:700 24px/1.25 system-ui;margin:0 0 8px;letter-spacing:-.4px}
+ #rc-month-dialog .rc-row{background:#f4f7f8;display:grid;grid-template-columns:1fr auto;align-items:center;gap:3px 12px;padding:10px 12px;border-radius:10px;margin-bottom:6px;color:#183444}
+ #rc-month-dialog .rc-row.active{background:#e5f4f1}
+ #rc-month-dialog .rc-row strong{font:700 19px/1.3 system-ui;grid-row:span 2;color:#123442;text-align:right}
+ #rc-month-dialog .rc-row small{color:#415e6d;font:13px/1.4 system-ui}
+ #rc-month-dialog .rc-warning{padding:9px 11px;background:#fff3dc;border-radius:8px;color:#78410e}
+ #rc-month-dialog .rc-note{margin-top:13px;font-size:13px;overflow-wrap:anywhere}
+ #rc-month-dialog button{height:auto;min-height:36px;border-radius:9px;font:650 13px/1.35 system-ui;color:#124759;background:white;border:1px solid #b5cdd1;padding:8px 11px;cursor:pointer;white-space:normal}
+ #rc-month-dialog button:hover{background:#e1f3ef}
+ #rc-month-dialog button:focus-visible,button.rc-period:focus-visible{outline:3px solid #007667;outline-offset:3px}
+ #priorityline .rc-compare small,#livHost .rc-compare small{white-space:normal;overflow:visible;text-overflow:unset}
+ #priorityline .rc-compare span,#livHost .rc-compare span{font-variant-numeric:tabular-nums;white-space:normal;line-height:1.45;overflow-wrap:normal}
+ #priorityline .rc-compare.rc-warn span,#livHost .rc-compare.rc-warn span{color:#794811}
+ #priorityline .rc-compare.rc-none strong,#livHost .rc-compare.rc-none strong{font-size:17px;white-space:normal}
+ #livHost .workspace-scope .rc-period:not([hidden]),.filter-shell .filter-buttons .rc-period:not([hidden]){display:inline-flex;align-items:center;gap:6px;border-radius:8px;padding:6px 9px;border:1px solid #92bfb9;background:#e8f6f3;color:#075c53;font:650 12px/1.35 system-ui;min-height:32px;max-width:100%;white-space:normal;cursor:pointer}
+ .rc-period::after{content:'';display:block;width:6px;height:6px;margin:-3px 1px 0 2px;transform:rotate(45deg);border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor}
+ .rc-period:hover:not([hidden]){box-shadow:inset 0 0 0 1px #007b6f}
+ .filter-shell .filter-head .filter-buttons{flex-wrap:wrap;min-width:0}
+ #livHost .workspace-scope,.filter-shell .filter-head{flex-wrap:wrap}
+ .nav button[data-view="network"] .navtext,#livHost button[data-page="net"]{white-space:normal;line-height:1.28;overflow-wrap:normal}
+ .nav button[data-view="network"] .navtext{min-width:0}
+ #kpis .label,#livHost .kpi .label{white-space:normal;overflow-wrap:normal;line-height:1.35}
+ @media(max-width:850px){#priorityline .rc-compare small,#livHost .rc-compare small{padding-right:0}#livHost #jumpPeriod,#rc-period{min-width:0}}
+ @media(max-width:520px){#rc-month-dialog .rc-row strong{font-size:16px}#rc-month-dialog section{padding:14px}#rc-month-dialog .rc-row{gap:4px;padding:9px}#rc-month-dialog .rc-row small{grid-column:1/-1}#rc-month-dialog .rc-row strong{grid-row:span 1}}
+ @media print{#rc-month-dialog,.rc-period{display:none!important}}
+ `);
+ document.head.append(style);
+ function compare(btn,data){
+  if(!btn||!data||!/^\d{4}-(0[1-9]|1[0-2])$/.test(data.month))return;
+  const {month,eligible,finalOK,warning,blocked}=data;
+  const [y,m]=month.split('-').map(Number);
+  const prev=m===1?(y-1)+'-12':y+'-'+String(m-1).padStart(2,'0');
+  const valid=i=>Number.isSafeInteger(eligible[i])&&eligible[i]>0&&Number.isSafeInteger(finalOK[i])&&finalOK[i]>=0&&finalOK[i]<=eligible[i];
+  const calc=i=>valid(i)?100*finalOK[i]/eligible[i]:null;
+  const rates=[calc(0),calc(1)],ok=!blocked&&rates.every(r=>r!==null);
+  const delta=ok?rates[1]-rates[0]:null;
+  const sign=delta>0?'+':delta<0?'−':'';
+  const unit=Math.abs(delta)>=2?' pts':' pt';
+  const diff=!ok?'':Math.abs(delta)>0&&Math.abs(delta)<.005?(delta<0?'Baisse':'Hausse')+' < 0,01 pt':sign+decimal.format(Math.abs(delta))+unit;
+  const missing=!valid(0)?prev:month;
+  const head='OTIF final · '+(m===1?label(prev):periodName(prev))+' → '+(m===1?label(month):periodName(month));
+  const summary=blocked?'Sélection partielle':ok?diff:'Sans référence';
+  const info=blocked?'Voir les filtres à ajuster':ok?pct(rates[0])+' → '+pct(rates[1])+(warning?' · Mois à vérifier':''):'Aucune position éligible en '+label(missing).toLowerCase();
+  const original=btn.onclick;
+  btn.classList.add('rc-compare');
+  btn.classList.toggle('rc-warn',!!warning||!ok);
+  btn.classList.toggle('rc-none',!ok);
+  btn.classList.toggle('positive',ok&&delta>0);
+  btn.classList.toggle('negative',ok&&delta<0);
+  btn.dataset.month=month;btn.dataset.previous=prev;
+  btn.setAttribute('aria-haspopup','dialog');
+  btn.setAttribute('aria-label',[head,summary,info,'Détail de la comparaison'].join(' · '));
+  btn.title='Détail de la comparaison mensuelle';
+  btn.replaceChildren(el('small',head),el('strong',summary),el('span',info));
+  btn.onclick=()=>{
+   if(document.getElementById('rc-month-dialog'))return;
+   const d=el('dialog'),bar=el('header'),title=el('h2','OTIF final par mois'),close=el('button','Fermer'),section=el('section');
+   d.id='rc-month-dialog';title.id='rc-month-title';d.setAttribute('aria-labelledby',title.id);
+   close.type='button';close.onclick=()=>d.close();
+   bar.append(title,close);d.append(bar,section);
+   section.append(el('p',summary,'rc-diff'),el('p',blocked|| (ok?'Écart en points, calculé avant arrondi à filtres métier identiques.':info+'.')));
+   for(const i of [0,1]){
+    if(blocked&&i===0)continue;
+    const row=el('div','',i?'rc-row active':'rc-row');
+    row.append(el('b',label(i?month:prev)),el('strong',valid(i)?pct(rates[i]):'—'),el('small',valid(i)?count.format(finalOK[i])+(finalOK[i]>1?' conformes sur ':' conforme sur ')+count.format(eligible[i])+(eligible[i]>1?' éligibles':' éligible'):'Aucune position éligible'));
+    section.append(row);
+   }
+   const liv=!!document.getElementById('livHost');
+   const note=liv?'Livraison prévue. La date de calcul Excel ne garantit pas la clôture du mois.':'Enlèvement. Les jours sans mouvement ne prouvent pas que le mois est incomplet.';
+   section.append(el('p',warning||note,warning?'rc-note rc-warning':'rc-note'));
+   const history=el('button','Voir l’historique de la sélection →');
+   history.type='button';history.onclick=()=>{d.close();if(btn.isConnected)original?.call(btn)};
+   if(original)section.append(history);
+   document.body.append(d);
+   const clear=()=>{d.close();d.remove()};
+   window.addEventListener('oi-session-end',clear,{once:true});
+   d.addEventListener('close',()=>{window.removeEventListener('oi-session-end',clear);d.remove()},{once:true});
+   d.showModal();
+  };
+ }
+ Object.assign(window.OIDaily,{label,compare});
+})();
+
+// RC35. Only route history owns these marks, never browser storage.
+window.OIViewport=(()=>{
+ let revision=0;
+ const cancel=()=>{revision++};
+ for(const event of ['pointerdown','keydown','wheel','touchstart','oi-session-end'])
+  window.addEventListener(event,cancel,{capture:true,passive:true});
+ function capture(root){
+  if(!root)return null;
+  const opened=[];
+  root.querySelectorAll('details').forEach((e,i)=>{if(e.open)opened.push(i)});
+  return {opened,details:root.querySelectorAll('details').length};
+ }
+ function go(y=0){window.scrollTo({left:0,top:y,behavior:'instant'})}
+ function top(title){
+  cancel();go();
+  title.tabIndex=-1;
+  title.focus({preventScroll:true});
+ }
+ function restore(root,title,mark,ready,valid){
+  const token=++revision;
+  // FACTU runs asynchronously and the saved layout is applied on the next frame.
+  Promise.resolve(ready).then(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>{
+   if(token!==revision||!valid()||!root?.isConnected)return;
+   const details=root.querySelectorAll('details');
+   if(mark.panels?.details===details.length)
+    details.forEach((e,i)=>{const open=mark.panels.opened.includes(i);if(e.open!==open)e.open=open});
+
+   if(!document.querySelector('dialog[open]')){
+    const origin=mark.origin?document.getElementById(mark.origin):null;
+    const target=origin?.getClientRects().length?origin:title;
+    if(target===title)title.tabIndex=-1;
+    target.focus({preventScroll:true});
+   }
+   go(mark.scroll);
+   // Dynamic headers can still anchor the page to another element during paint.
+   requestAnimationFrame(()=>{
+    if(token===revision&&valid()&&Math.abs(window.scrollY-mark.scroll)>1)go(mark.scroll);
+   });
+  })));
+ }
+ return {capture,top,restore};
 })();

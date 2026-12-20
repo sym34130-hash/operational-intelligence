@@ -227,6 +227,43 @@ def decision_insights(monthly,senders,recipients,active_weeks,remaining,invalid)
             longest=best;leader=ident
     return {'comparison':comparison,'concentration':{'count':len(top),'ko':sum(r[1] for r in top),'total':remaining},'persistence':{'weeks':weeks,'count':count,'longest':longest,'leader':list(leader) if leader else None}}
 
+def month_comparison(facts,filters,date_axis,start,end,current):
+    """Compare the active pickup month in isolation. Never widen the dashboard scope."""
+    from calendar import monthrange
+    month=filters.get('month')
+    if not month:
+        # A custom interval is comparable only if it denotes a complete pickup month.
+        if date_axis!='pickup' or not start or not end or start[:7]!=end[:7]:return None
+        first=dt.date.fromisoformat(start)
+        if first.day!=1 or int(end[-2:])!=monthrange(first.year,first.month)[1]:return None
+        month=start[:7]
+    first=dt.date.fromisoformat(month+'-01')
+    last=first.replace(day=monthrange(first.year,first.month)[1])
+    previous=first-dt.timedelta(days=1)
+    prior=previous.isoformat()[:7]
+    answer={'month':month,'eligible':[0,current['eligible']],'finalOK':[0,current['eligible']-current['remaining']],'warning':''}
+    if filters.get('week') or ((start or end) and (date_axis!='pickup' or start>first.isoformat() or (end and end<last.isoformat()))):
+        answer['blocked']='Retirez la semaine ou les dates spécifiques pour comparer deux mois entiers.'
+        return answer
+    # Match the same business dimensions, including when January follows December.
+    # Calendar bounds describe the actual records, not an assertion of completeness.
+    scopes=tuple((d,v) for d,v in filters.items() if v and d not in ('month','year','week'))
+    dates={prior:set(),month:set()}
+    for f in facts.values():
+        key=f['month']
+        if key not in dates or f['state']=='PENDING' or (scopes and any(f[d]!=v for d,v in scopes)):continue
+        dates[key].add(f['date'])
+        if key==prior:
+            answer['eligible'][0]+=1
+            answer['finalOK'][0]+=int(f['state']==1)+f['neutral']
+    if answer['eligible'][0] and answer['eligible'][1]:
+        observed=[(min(v),max(v)) for v in dates.values()]
+        bounds=[(previous.replace(day=1).isoformat(),previous.isoformat()),(first.isoformat(),last.isoformat())]
+        if observed!=bounds:
+            def short(d):return d[8:10]+'/'+d[5:7]
+            answer['warning']='Dates observées du '+short(observed[0][0])+' au '+short(observed[0][1])+' et du '+short(observed[1][0])+' au '+short(observed[1][1])+'. Mois potentiellement incomplets.'
+    return answer
+
 def summarize(model,filters,axis='client',page=1,search='',qfilter='all',include_ko=True,date_axis='pickup',start='',end='',ko_context=None,insights=False):
     t=time.perf_counter(); facts=model['facts'];g=collections.defaultdict(lambda:[0,0,0]);monthly=collections.defaultdict(lambda:[0,0,0]); reasons=collections.defaultdict(lambda:[0,0]); controls=collections.Counter(); resp=collections.Counter();actions=collections.Counter(); pending=eligible=ok=neutral=matched=0; selected=[]; total=0
     senders=collections.Counter();recipients=collections.defaultdict(set);active_weeks=set()
@@ -254,6 +291,9 @@ def summarize(model,filters,axis='client',page=1,search='',qfilter='all',include
     initial_ko=eligible-ok; ranked=sorted(g.items(),key=lambda x:(-x[1][2],x[0]))[:12]
     result={'positions':total,'eligible':eligible,'pending':pending,'initial_ok':ok,'initial_ko':initial_ko,'neutral':neutral,'remaining':initial_ko-neutral,'initial_pct':100*ok/eligible if eligible else None,'final_pct':100*(ok+neutral)/eligible if eligible and not controls['INCOHÉRENT'] and not model.get('global',{}).get('incoherent',0) else None,'incoherent':controls['INCOHÉRENT'],'global_incoherent':model.get('global',{}).get('incoherent',controls['INCOHÉRENT']),'to_qualify':controls['À qualifier'],'qualified':controls['OK'],'ranked':ranked,'monthly':sorted(monthly.items()),'motifs':sorted(reasons.items(),key=lambda x:(-x[1][1],x[0])),'responsibilities':resp,'actions':actions,'ko_total':matched,'ko_rows':selected,'ko_page':page,'compute_ms':round(1000*(time.perf_counter()-t),2)}
     if insights:result['decision']=decision_insights(monthly,senders,recipients,active_weeks,result['remaining'],result['global_incoherent'] or result['incoherent'])
+    if insights and eligible and not (result['global_incoherent'] or result['incoherent']):
+        comparison=month_comparison(facts,filters,date_axis,start,end,result)
+        if comparison:result['decision']['month_context']=comparison
     result['compute_ms']=round(1000*(time.perf_counter()-t),2)
     return result
 
