@@ -95,7 +95,7 @@ function groups(view){
   }
   if(view==='home-exec'){
    group('exec','Synthèse','.exec-grid','*',['OTIF final','Motifs des KO']);
-   group('tasks','Traitement','.exec-queue','button',['KO restants','À qualifier','En attente']);
+   group('tasks','Traitement','.exec-queue','button',['KO après neutralisation','À qualifier','En attente']);
    group('bottom','Analyses','.exec-bottom');
    group('measures','Indicateurs','.exec-metrics');
   }
@@ -103,7 +103,7 @@ function groups(view){
   if(view==='dist'||view==='history')group('main','Blocs de la page','#content',':not(.note)');
   if(view==='net'){
    group('net','Vue réseau','#content','*',['Bilan du réseau','Carte et agences','Investigation','Classement complet','Contexte de performance']);
-   group('map','Carte et classement','.net-visual-grid','*',['Carte des origines','Agences les plus impactées']);
+   group('map','Carte et classement','.net-visual-grid','*',['Carte des origines','Agences du réseau hors Agen']);
    group('detail','Indicateurs de l’investigation','.net-focus-metrics');
   }
   if(view==='data')group('data','Source complète','#content .gridstats');
