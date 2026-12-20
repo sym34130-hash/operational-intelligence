@@ -24,7 +24,7 @@ body.initial-loading #arrange,body.presenting #arrange,body.oi-present #arrange{
 #arrange-box .ao-grip{display:flex;align-items:center;gap:10px;flex:1;min-width:0;font-size:14px;font-weight:600;cursor:grab;touch-action:none;user-select:none;padding:6px 0;overflow-wrap:anywhere}
 #arrange-box .ao-grip:before{content:'⠿';font-size:21px;color:#527981}
 #arrange-box .ao-moving{background:#d6f4ec;border-color:#007968}
-#arrange-box button{min-width:36px;min-height:36px;margin:0;padding:7px 10px;border:0;border-radius:9px;background:#eff5f7;color:#154759;font:600 13px system-ui;cursor:pointer}
+#arrange-box button{min-width:36px;min-height:36px;margin:0;padding:7px 10px;border:0;border-radius:9px;background:#eff5f7;color:#154759;font:600 13px system-ui;cursor:pointer;touch-action:manipulation}
 #arrange-box .ao-row button{font-size:17px}
 #arrange-box button:hover{background:#dcebef}
 #arrange-box button:disabled{opacity:.32;cursor:default}
@@ -37,14 +37,23 @@ body.initial-loading #arrange,body.presenting #arrange,body.oi-present #arrange{
 #cockpit.ao-custom>article.panel:not(#oi-linked){grid-column:auto!important}
 .ao-custom>*{min-width:0}
 @media(max-width:600px){#arrange-box .ao-body{padding:0 10px 12px}#arrange-box .ao-foot{padding:9px;gap:4px}#arrange-box .ao-top{padding:14px}#arrange-box .ao-grip{font-size:13px}#arrange-box .ao-reset{padding:5px}#arrange{font-size:12px;padding:6px 8px}}
+/* When zoom or landscape leaves too little room for fixed header/footer,
+   scroll the whole dialog so that all blocks and actions remain reachable. */
+@media(max-height:460px){
+ #arrange-box[open]{display:block;overflow-y:auto;overscroll-behavior:contain}
+ #arrange-box .ao-body{overflow:visible}
+ #arrange-box .ao-top{padding:8px 12px}
+ #arrange-box h2{font-size:17px;margin-bottom:3px}
+ #arrange-box h3{margin-top:0;padding-top:8px}
+}
 @media print{#arrange,#arrange-box{display:none!important}}
 `;
 document.head.append(css);
-const box=document.createElement('dialog');box.id='arrange-box';box.setAttribute('aria-labelledby','arrange-title');
-box.innerHTML='<div class="ao-top"><h2 id="arrange-title"></h2><p>Faites glisser les blocs dans chaque groupe ou utilisez les flèches. L’ordre se lit de gauche à droite, puis de haut en bas.</p></div><div class="ao-body"></div><div class="ao-foot"><button class="ao-reset" type="button">Ordre par défaut</button><button class="ao-cancel" type="button">Annuler</button><button class="ao-save" type="button">Enregistrer</button><div class="ao-info" role="status"></div></div>';
+const box=document.createElement('dialog');box.id='arrange-box';box.setAttribute('aria-labelledby','arrange-title');box.setAttribute('aria-describedby','arrange-help');
+box.innerHTML='<div class="ao-top"><h2 id="arrange-title"></h2><p id="arrange-help">Faites glisser les blocs dans chaque groupe ou utilisez les flèches. L’ordre se lit de gauche à droite, puis de haut en bas.</p></div><div class="ao-body" role="region" aria-label="Blocs à déplacer"></div><div class="ao-foot"><button class="ao-reset" type="button">Ordre par défaut</button><button class="ao-cancel" type="button">Annuler</button><button class="ao-save" type="button">Enregistrer</button><div class="ao-info" role="status" aria-atomic="true"></div></div>';
 document.body.append(box);
 const pane=box.querySelector('.ao-body'),info=box.querySelector('.ao-info');
-const memory=new Map(),orig=new WeakMap();
+const memory=new Map(),orig=new WeakMap(),registerDefaults=new WeakMap();
 function read(k){
  if(memory.has(k))return memory.get(k);
  try{const x=JSON.parse(localStorage.getItem(k));if(x&&typeof x==='object'&&!Array.isArray(x))return x}catch{}
@@ -65,8 +74,14 @@ function groups(view){
  const result=[];
  function group(key,title,sel,match='*',names=[]){
   const host=$(sel);if(!host||!host.getClientRects().length)return;
-  const nodes=[...host.children].filter(n=>n.matches(match)&&!n.hidden&&getComputedStyle(n).display!=='none');
+  let nodes=[...host.children].filter(n=>n.matches(match)&&!n.hidden&&getComputedStyle(n).display!=='none');
   if(nodes.length<2)return;
+  // Keep the original field identities across edits, including after a fresh render.
+  if(key==='tools'){
+   const initial=registerDefaults.get(host);
+   if(initial&&initial.length===nodes.length&&nodes.every(n=>initial.includes(n)))nodes=initial;
+   else registerDefaults.set(host,nodes);
+  }
   const labels=nodes.map((n,i)=>names[i]||(n.matches('.diag-bundle,.oi-diagnostic-group')?label(n,i).replace(/^\d+\s*·?\s*/,''):label(n,i)));
   result.push({key:key+'-'+nodes.length,title,host,nodes,labels});
  }
@@ -110,7 +125,7 @@ function sequence(g,saved){
  const list=saved[g.key],def=g.nodes.map((_,i)=>i);
  return Array.isArray(list)&&list.length===def.length&&def.every(i=>list.includes(i))?list.slice():def;
 }
-let numbered=[],styled=[],activeKey='',draft,editor,drag;
+let numbered=[],styled=[],activeKey='',draft,editor,drag,lastTouchDrop=-Infinity;
 function restore(){
  for(const [text,old] of numbered)text.data=old;numbered=[];
  for(const host of styled){
@@ -125,6 +140,20 @@ function apply(list,saved){
  restore();
  for(const g of list){
   const order=sequence(g,saved);
+  if(g.key.startsWith('tools-')){
+   // The register fields are contiguous and precede the fixed action buttons.
+   // Real DOM order keeps Tab, Shift+Tab and assistive reading in visual order.
+   // An unchanged order must make no DOM mutation (sync observes childList).
+   const {host,nodes}=g;
+   let anchor=[...host.children].find(n=>!nodes.includes(n))||null;
+   for(let i=order.length-1;i>=0;i--){
+    const node=nodes[order[i]];
+    if(node.nextElementSibling!==anchor)host.insertBefore(node,anchor);
+    anchor=node;
+   }
+   if(order.some((x,i)=>x!==i)){host.classList.add('ao-custom');styled.push(host)}
+   continue;
+  }
   if(order.every((x,i)=>x===i))continue;
   const children=[...g.host.children],slots=g.nodes.map(n=>children.indexOf(n));
   if(!/grid|flex/.test(getComputedStyle(g.host).display))g.host.classList.add('ao-stack');
@@ -148,7 +177,7 @@ function sync(){
  const saved=read(key);
  btn.disabled=document.body.classList.contains('results-loading');
  btn.toggleAttribute('data-personal',Object.keys(saved).length>0);
- if(styled.length||Object.keys(saved).length)apply(groups(id),saved);
+ if(id==='ko'||styled.length||Object.keys(saved).length)apply(groups(id),saved);
 }
 function openEditor(){
  if(document.body.classList.contains('results-loading'))return;
@@ -157,7 +186,10 @@ function openEditor(){
  for(const g of editor)draft[g.key]=sequence(g,read(activeKey));
  box.querySelector('h2').textContent='Organiser · '+clean($(liv?'#workspacePage':'#viewtitle').textContent);
  info.textContent=editor.length?'Disposition propre à cet onglet sur ce navigateur.':'Aucun bloc disponible. Attendez la fin du calcul.';
- draw();box.showModal();pane.scrollTop=0;
+ draw();
+ // Focaliser une commande nommée, même si la liste est défilante.
+ const first=pane.querySelector('button:enabled')||box.querySelector('.ao-cancel');
+ first.setAttribute('autofocus','');box.showModal();first.removeAttribute('autofocus');pane.scrollTop=0;box.scrollTop=0;
 }
 function move(g,from,to){
  const order=draft[g.key];
@@ -168,11 +200,11 @@ function move(g,from,to){
 function draw(){
  pane.replaceChildren();
  for(const g of editor){
-  const title=document.createElement('h3');title.textContent=g.title;pane.append(title);
-  const stack=document.createElement('div');pane.append(stack);
+  const title=document.createElement('h3');title.id='arrange-group-'+g.key;title.textContent=g.title;pane.append(title);
+  const stack=document.createElement('div');stack.setAttribute('role','group');stack.setAttribute('aria-labelledby',title.id);pane.append(stack);
   draft[g.key].forEach((id,i)=>{
    const r=document.createElement('div');r.className='ao-row';
-   const handle=document.createElement('div');handle.className='ao-grip';handle.textContent=g.labels[id];r.append(handle);
+   const handle=document.createElement('div');handle.className='ao-grip';handle.setAttribute('aria-hidden','true');handle.textContent=g.labels[id];r.append(handle);
    handle.onpointerdown=e=>{
     if(e.button!==0||drag)return;
     e.preventDefault();handle.setPointerCapture(e.pointerId);r.classList.add('ao-moving');
@@ -182,9 +214,10 @@ function draw(){
     if(drag?.ptr!==e.pointerId)return;
     handle.style.transform='translateY('+Math.max(-50,Math.min(50,(e.clientY-drag.y)*.55))+'px)';
     handle.style.background='#d6f4ec';handle.style.borderRadius='8px';handle.style.position='relative';handle.style.zIndex='2';
-    const rect=pane.getBoundingClientRect();
-    if(e.clientY<rect.top+34)pane.scrollTop-=14;
-    if(e.clientY>rect.bottom-34)pane.scrollTop+=14;
+    const scroller=getComputedStyle(pane).overflowY==='visible'?box:pane;
+    const rect=scroller.getBoundingClientRect();
+    if(e.clientY<rect.top+34)scroller.scrollTop-=14;
+    if(e.clientY>rect.bottom-34)scroller.scrollTop+=14;
     const rows=[...stack.children];
     let best=i,dist=Infinity;
     rows.forEach((row,j)=>{const b=row.getBoundingClientRect(),d=Math.abs(e.clientY-b.top-b.height/2);if(d<dist){dist=d;best=j}row.style.boxShadow=''});
@@ -193,6 +226,8 @@ function draw(){
    };
    handle.onpointerup=e=>{
     if(drag?.ptr!==e.pointerId)return;
+    e.preventDefault();
+    if(e.pointerType==='touch')lastTouchDrop=performance.now();
     move(g,i,drag.to);drag=null;draw();
    };
    handle.onlostpointercapture=handle.onpointercancel=()=>{if(drag){drag=null;draw()}};
@@ -211,14 +246,30 @@ box.querySelector('.ao-reset').onclick=()=>{
  draw();pane.scrollTop=0;info.textContent='Ordre d’origine rétabli. Enregistrez pour le conserver.';
 };
 box.querySelector('.ao-cancel').onclick=()=>box.close();
-box.querySelector('.ao-save').onclick=()=>{
+const save=box.querySelector('.ao-save');
+// A fast tap after a touch drop can deliver touchend without its compatibility click.
+// Only consume a single, stationary tap that both starts and ends on Save.
+let saveTap;
+save.addEventListener('touchstart',e=>{
+ saveTap=e.touches.length===1&&performance.now()-lastTouchDrop<500?e.touches[0]:null;
+},{passive:true});
+save.addEventListener('touchcancel',()=>{saveTap=null},{passive:true});
+save.addEventListener('touchend',e=>{
+ const start=saveTap,end=e.changedTouches[0];saveTap=null;
+ if(!start||!end||e.touches.length||!e.cancelable||start.identifier!==end.identifier)return;
+ if(Math.hypot(start.clientX-end.clientX,start.clientY-end.clientY)>10)return;
+ if(document.elementFromPoint(end.clientX,end.clientY)!==save)return;
+ e.preventDefault();save.click();
+},{passive:false});
+save.onclick=()=>{
+ if(!box.open)return;
  if(activeKey!==prefix+route()){box.close();sync();return}
  const out=Object.fromEntries(Object.entries(draft).filter(([,a])=>a.some((x,i)=>x!==i)));
  try{if(Object.keys(out).length)localStorage.setItem(activeKey,JSON.stringify(out));else localStorage.removeItem(activeKey);memory.delete(activeKey)}
  catch{memory.set(activeKey,out);box.querySelector('.ao-cancel').textContent='Fermer';info.textContent='Stockage indisponible. Ordre conservé dans cette page uniquement.';apply(groups(route()),out);return}
  box.close();sync();
 };
-box.onclose=()=>{if(box.open)return;drag=null;editor=null;draft=null;pane.replaceChildren()};
+box.onclose=()=>{if(box.open)return;drag=null;lastTouchDrop=-Infinity;saveTap=null;editor=null;draft=null;pane.replaceChildren()};
 let pending=false;
 function schedule(){if(!pending){pending=true;requestAnimationFrame(()=>{pending=false;sync()})}}
 new MutationObserver(records=>{if(records.some(x=>!box.contains(x.target)))schedule()}).observe($(liv?'#livHost':'main'),{childList:true,subtree:true,attributes:true,attributeFilter:['aria-current','aria-pressed','hidden']});

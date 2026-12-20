@@ -20,9 +20,9 @@ export function createServer({password,origin,contact='',now=()=>Date.now(),requ
  if(requireRuntime){for(const [route,path] of ASSETS)if(route.startsWith('/runtime/')&&!existsSync(join(SITE,path)))throw Error('Runtime local incomplet : npm run build');}
  const signing=randomBytes(32),passwordDigest=digest(password),sessions=new Map();let failures=[];
  const ttl=12*60*60*1000;
- function clean(){let t=now();for(const [id,exp] of sessions)if(exp<=t)sessions.delete(id);failures=failures.filter(x=>x>t-60000);}
+ function clean(){let t=now();for(const [id,{exp}] of sessions)if(exp<=t)sessions.delete(id);failures=failures.filter(x=>x>t-60000);}
  function signature(payload){return createHmac('sha256',signing).update(payload).digest('base64url')}
- function valid(req){clean();let raw=(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(cookieName+'='))?.slice(cookieName.length+1);if(!raw||raw.length>180)return null;let [id,exp,sig,...extra]=raw.split('.');if(extra.length||!id||!/^\d+$/.test(exp||'')||!sig||!equal(Buffer.from(sig),Buffer.from(signature(id+'.'+exp))))return null;return sessions.get(id)===Number(exp)&&Number(exp)>now()?id:null;}
+ function valid(req){clean();let raw=(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(cookieName+'='))?.slice(cookieName.length+1);if(!raw||raw.length>180)return null;let [id,exp,sig,...extra]=raw.split('.');if(extra.length||!id||!/^\d+$/.test(exp||'')||!sig||!equal(Buffer.from(sig),Buffer.from(signature(id+'.'+exp))))return null;return sessions.get(id)?.exp===Number(exp)&&Number(exp)>now()?id:null;}
  const security={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer','Strict-Transport-Security':'max-age=31536000','Permissions-Policy':'camera=(), microphone=(), geolocation=()'};
  function send(req,res,status,data,extra={}){const body=Buffer.isBuffer(data)?data:Buffer.from(typeof data==='string'?data:JSON.stringify(data));res.writeHead(status,{...security,'Content-Type':'application/json; charset=utf-8','Content-Length':body.length,...extra});res.end(req.method==='HEAD'?undefined:body);}
  function postOK(req){return req.headers.origin===origin&&req.headers['x-oi-request']==='1';}
@@ -49,12 +49,22 @@ export function createServer({password,origin,contact='',now=()=>Date.now(),requ
     let body;try{body=JSON.parse(await readBody(req))}catch{return send(req,res,400,{error:'Connexion invalide'})}
     if(failures.length>=12)return send(req,res,429,{error:'Trop de tentatives. Réessayer dans une minute.'},{'Retry-After':'60'});
     if(typeof body?.password!=='string'||!equal(digest(body.password),passwordDigest)){failures.push(now());return send(req,res,401,{error:'Mot de passe incorrect'})}
-    if(id)sessions.delete(id);if(sessions.size>=500)return send(req,res,503,{error:'Capacité de sessions atteinte. Réessayer.'});let nonce=randomBytes(24).toString('base64url'),exp=now()+ttl,payload=nonce+'.'+exp;sessions.set(nonce,exp);return send(req,res,200,{ok:true},{'Set-Cookie':`${cookieName}=${payload}.${signature(payload)}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${ttl/1000}`});
+    if(id)sessions.delete(id);if(sessions.size>=500)return send(req,res,503,{error:'Capacité de sessions atteinte. Réessayer.'});let nonce=randomBytes(24).toString('base64url'),exp=now()+ttl,payload=nonce+'.'+exp;sessions.set(nonce,{exp,scope:randomBytes(16).toString('hex')});return send(req,res,200,{ok:true},{'Set-Cookie':`${cookieName}=${payload}.${signature(payload)}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${ttl/1000}`});
    }
-   if(path==='/api/logout'){if(!id)return send(req,res,401,{error:'Connexion requise'});sessions.delete(id);return send(req,res,200,{ok:true},{'Set-Cookie':`${cookieName}=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0`,'Clear-Site-Data':'"cache", "cookies", "storage"'});}
+   if(path==='/api/logout'){
+    // A late logout must also remove client-side copies, even after expiry.
+    if(id)sessions.delete(id);
+    return send(req,res,id?200:401,id?{ok:true}:{error:'Session expirée'},{'Set-Cookie':`${cookieName}=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0`,'Clear-Site-Data':'"cache", "cookies", "storage"'});}
    return send(req,res,405,{error:'Aucun import ni enregistrement serveur autorisé'});
   }
   if(!['GET','HEAD'].includes(req.method))return send(req,res,405,{error:'Méthode interdite'});
+  // This public-to-the-tab identifier binds temporary files to a login.
+  // It is independent of the authentication cookie and cannot authorize a request.
+  if(path==='/api/session'){
+   const current=id&&sessions.get(id), remainingMs=current?current.exp-now():0;
+   if(remainingMs<=0)return send(req,res,401,{error:'Connexion requise'});
+   return send(req,res,200,{scope:current.scope,remainingMs});
+  }
   if(path==='/login')return id?send(req,res,303,'',{'Location':'/'}):serve(req,res,path);
   if(!id)return ['/', '/factu/', '/driver/', '/liv/', '/liv'].includes(path)?send(req,res,303,'',{'Location':'/login'}):send(req,res,401,{error:'Connexion requise'});
   if(path==='/factu'||path==='/driver'||path==='/liv')return send(req,res,303,'',{'Location':path+'/'});

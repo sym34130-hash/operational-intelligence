@@ -3,6 +3,7 @@
 (()=>{
  const $=id=>document.getElementById(id);
  let active=null, controller=null, worker=null,busy=false,serial=0;
+ window.addEventListener('oi-session-end',()=>{controller?.abort();worker?.terminate();active=null});
  const hash=async b=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),v=>v.toString(16).padStart(2,'0')).join('');
  const status=s=>{$('livStatus').textContent=s;$('livStage').textContent=s;};
  function lock(v){busy=v;for(const id of ['livFile','livLoad','livClear','livCancel'])$(id).disabled=v;$('livImport').setAttribute('aria-busy',String(v));$('livProgress').hidden=!v;}

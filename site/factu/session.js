@@ -1,6 +1,7 @@
 /* Adapter for the original V0.17 UI. Worker replacement is transactional. */
 const OIFactu=(()=>{
  let active=null, candidate=null, serial=0, busy=false, state={phase:'idle',stage:'Importer le classeur Excel Lite',generation:null,error:null}, cacheNotice='';
+ window.addEventListener('oi-session-end',()=>{active?.close();candidate?.close();active=null;candidate=null});
  function connection(){
   const worker=new Worker('/factu/worker.js');let jobs=new Map(),dead=false;
   function fail(reason){if(dead)return;dead=true;worker.terminate();for(const job of jobs.values()){clearTimeout(job.timer);job.reject(Error(reason))}jobs.clear()}
