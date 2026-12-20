@@ -1,0 +1,91 @@
+"""Local cross-browser exercise of RC33 using generated test data only.
+Run inside a disposable checkout after npm ci && npm run build.
+No connection to production and no real authentication credentials."""
+import os,sys,threading,subprocess,time
+from pathlib import Path
+from http.server import ThreadingHTTPServer,SimpleHTTPRequestHandler
+from selenium import webdriver
+from selenium.webdriver.support.ui import WebDriverWait
+from selenium.webdriver.common.by import By
+from selenium.webdriver.common.keys import Keys
+from selenium.webdriver.common.action_chains import ActionChains
+subprocess.run([sys.executable,str(Path(__file__).with_name('synthetic.py'))],check=True)
+root=Path.cwd()
+class Local(SimpleHTTPRequestHandler):
+ def __init__(self,*args):super().__init__(*args,directory=str(root/'site'))
+ def log_message(self,*a):pass
+ def do_POST(self):
+  if self.path!='/api/logout':return self.send_error(404)
+  self.send_response(200);self.send_header('Clear-Site-Data','"cache", "cookies", "storage"');self.end_headers();self.wfile.write(b'{}')
+ def do_GET(self):
+  if self.path=='/api/session':
+   self.send_response(200);self.send_header('Content-Type','application/json');self.end_headers()
+   self.wfile.write(b'{"scope":"00112233445566778899aabbccddeeff","remainingMs":43200000}');return
+  if self.path=='/login':
+   self.send_response(200);self.end_headers();self.wfile.write(b'Logged out');return
+  # The fixture has no VBA grouping table. Inject an empty table only on this local test origin.
+  if self.path=='/liv/worker.js':
+   src=(root/'site/liv/worker.js').read_text()
+   old='cfg=extract_reference("/liv_input.xlsb")'
+   assert old in src
+   src=src.replace(old,'import site2f; site2f.EXPECTED_GROUP_HASH=hashlib.sha256(b"[]").hexdigest(); cfg=b"[]"')
+   self.send_response(200);self.send_header('Content-Type','application/javascript');self.end_headers();self.wfile.write(src.encode());return
+  super().do_GET()
+srv=ThreadingHTTPServer(('127.0.0.1',0),Local)
+threading.Thread(target=srv.serve_forever,daemon=True).start()
+url='http://127.0.0.1:'+str(srv.server_port)
+browser=sys.argv[1]
+if browser=='safari':d=webdriver.Safari()
+else:
+ cls,opts=(webdriver.Edge,webdriver.EdgeOptions()) if browser=='edge' else (webdriver.Chrome,webdriver.ChromeOptions())
+ if browser!='edge':opts.add_argument('--headless=new')
+ opts.add_argument('--disable-background-networking')
+ if os.getenv('QA_HEADLESS_SHELL') and browser=='chrome':
+  opts.binary_location=os.environ['QA_HEADLESS_SHELL']
+  opts.add_argument('--disable-dev-shm-usage')
+  d=cls(options=opts,service=webdriver.ChromeService(executable_path=os.environ['QA_DRIVER']))
+ else:d=cls(options=opts)
+wait=WebDriverWait(d,100)
+def el(s):return d.find_element(By.CSS_SELECTOR,s)
+def run(s,*a):return d.execute_script(s,*a)
+def click(s):run("document.querySelector(arguments[0]).click()",s)
+def ready():
+ wait.until(lambda _:run("const b=document.querySelector('#arrange');return b&&b.offsetWidth&&!b.disabled&&!document.body.classList.contains('results-loading')"))
+ time.sleep(.4)
+try:
+ print(browser,d.capabilities.get('browserVersion'),flush=True)
+ for t in ('factu','liv'):
+  d.get(url+'/'+t+'/')
+  liv=t=='liv'
+  inp='#livFile' if liv else '#oi-file'
+  wait.until(lambda _:el(inp).is_enabled())
+  el(inp).send_keys(str(root/'synthetic'/(t+'-multi.xlsb')))
+  ready()
+  for v in (['home','dist','diag','net','history','ko','data'] if liv else ['menu','pilot','diagnostic','network','history','ko','data']):
+   click('button[data-'+('page' if liv else 'view')+'="'+v+'"]')
+   time.sleep(.5);ready()
+   assert run("return !/NaN|Infinity|Erreur de restitution/.test(document.body.innerText)")
+   click('#arrange');click('.ao-row button:nth-of-type(2)');click('.ao-save');ready()
+   assert run("return [...document.querySelectorAll('.ao-custom')].some(x=>x.offsetWidth>0)")
+   for width in [1380,1024,800]:
+    d.set_window_size(width,820);time.sleep(.25)
+    assert run('return document.documentElement.scrollWidth<=innerWidth+1')
+   if browser=='edge':
+    d.set_window_size(1366,800)
+    start=run('return [innerWidth,devicePixelRatio]')
+    for count in (1,2,3):
+     ActionChains(d).key_down(Keys.CONTROL).send_keys(Keys.ADD).key_up(Keys.CONTROL).perform();time.sleep(.3)
+     print('zoom',v,count,run('return [innerWidth,devicePixelRatio]'))
+     assert run('return document.documentElement.scrollWidth<=innerWidth+1')
+    print('ZOOM_MEASURED',v,start!=run('return [innerWidth,devicePixelRatio]'),flush=True)
+    ActionChains(d).key_down(Keys.CONTROL).send_keys('0').key_up(Keys.CONTROL).perform()
+   if v=='net':
+    assert run("return document.querySelectorAll('.net-map-label').length")==96
+   print(t,v,'OK',flush=True)
+  d.refresh();ready()
+  assert run("return [...document.querySelectorAll('.ao-custom')].some(x=>x.offsetWidth>0)")
+ d.get(url+'/');click('#logout');wait.until(lambda _:d.current_url==url+'/login')
+ assert run("return Object.keys(localStorage).filter(k=>k.startsWith('oi.display.')).length")==14
+ print('PASS',browser)
+finally:
+ d.quit();srv.shutdown()
