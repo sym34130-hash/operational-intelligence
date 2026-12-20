@@ -1,6 +1,7 @@
 import argparse, collections, datetime as dt, hashlib, json, math, os, threading, time, urllib.parse, sys, traceback, uuid
 
 from pathlib import Path
+from functools import lru_cache
 
 from factu_import import XLSB,key,text,number,cached_status,expected_aw,qualification
 
@@ -62,7 +63,18 @@ def lite_expected_fields(raw):
     motif=text(a[8]);a[8]='Non typée' if not motif or motif.casefold()=='aucun' else motif
     return a
 
+def _calendar_fields(day):
+    d=dt.date(1899,12,30)+dt.timedelta(days=day)
+    jan=dt.date(d.year,1,1)
+    iso=d.isocalendar()
+    week=1+((d-jan).days+(jan.weekday()+1)%7)//7
+    return d,d.isoformat(),str(d.year),f'{d.year:04d}-{d.month:02d}',f'{iso.year}-S{iso.week:02d}',(iso.week,week)
+
 def load_model(path, progress=None):
+    # Scoped to this load. Validate Excel inputs before caching calendar fields.
+    calendar_fields=lru_cache(maxsize=4096)(_calendar_fields)
+    def serial(v):
+        return calendar_fields(int(v))[1] if number(v) and 0<v<2958466 else ''
     progress = progress or (lambda stage: None)
     progress("Vérification du fichier enregistré")
     start=time.perf_counter(); path=Path(path); before=hashlib.file_digest(path.open('rb'),'sha256').hexdigest(); facts={}; ko={}; raw=0; duplicates=0; max_date=None
@@ -82,17 +94,18 @@ def load_model(path, progress=None):
                 headers=[r.get(c) for c in range(56)]
                 if headers[29]!='N° Position' or headers[48]!='Nb Pos. OTIF' or any(not isinstance(h,str) or not h for h in headers) or len(set(headers))!=56:raise ValueError('Schéma BDD non reconnu')
                 continue
-            if not any(v not in (None,'') for c,v in r.items() if c<50):continue
+            if r.get(29) in (None,'') and not any(v not in (None,'') for c,v in r.items() if c<50):continue
             raw+=1; k=key(r.get(29));duplicates+=int(k in facts)
-            if any(isinstance(v,dict) for c,v in r.items() if c<50):raise ValueError('Erreur Excel source')
+            # XLSB.cell represents an Excel error by a plain dict. Only its
+            # presence requires the column-specific error scan.
+            if dict in map(type,r.values()) and any(isinstance(v,dict) for c,v in r.items() if c<50):raise ValueError('Erreur Excel source')
             status=cached_status(r); calc=expected_aw(r)
             if status=='INVALID' or status!=calc:raise ValueError('Statut AW divergent ou non valide ; actualiser Excel')
             if not number(r.get(33)) or not 0<r[33]<2958466:raise ValueError('Date enlèvement non valide')
-            d=dt.date(1899,12,30)+dt.timedelta(days=int(r[33]));month=f'{d.year:04d}-{d.month:02d}'
+            d,date_label,year,month,week_label,weeks=calendar_fields(int(r[33]))
             if status in (0,1):
                 if r.get(5)!='0058' or not number(r.get(44)) or r[44]!=1 or any(not number(r.get(c)) or r[c] not in (0,1) for c in (45,46,47)) or any(not isinstance(r.get(c),str) or not r[c] for c in (11,13,15)) or any(r.get(c) is not None and not isinstance(r.get(c),str) for c in (9,20)) or r.get(2)!=d.year*100+d.month:raise ValueError('Source éligible hors contrôles métier observés')
-                jan=dt.date(d.year,1,1);week=1+((d-jan).days+(jan.weekday()+1)%7)//7
-                if r.get(1) not in (d.isocalendar().week,week):raise ValueError('Semaine source non valide')
+                if r.get(1) not in weeks:raise ValueError('Semaine source non valide')
                 if status==1 and text(r.get(42))!='OK':raise ValueError('Émargement source non conforme')
             if lite:
                 if status==0:
@@ -101,7 +114,7 @@ def load_model(path, progress=None):
                     expected_ko.pop(k,None)
             max_date=max(d,max_date) if max_date else d
             motif=text(r.get(43));motif='Non typée' if not motif or motif.casefold()=='aucun' else motif
-            facts[k]={'id':r[29],'state':status,'group':text(r.get(13)),'client':f'{text(r.get(12))} | {text(r.get(11))}','sender':f'{text(r.get(16))} | {text(r.get(15))}','month':month,'agency':text(r.get(9)) or 'Non renseigné','motif':motif,'code':text(r.get(42)) or 'Non renseigné','date':d.isoformat(),'neutral':0,'control':'','day':r.get(45),'hour':r.get(46),'week':f'{d.isocalendar().year}-S{d.isocalendar().week:02d}','year':str(d.year),'extra':extras(r,d)}
+            facts[k]={'id':r[29],'state':status,'group':text(r.get(13)),'client':f'{text(r.get(12))} | {text(r.get(11))}','sender':f'{text(r.get(16))} | {text(r.get(15))}','month':month,'agency':text(r.get(9)) or 'Non renseigné','motif':motif,'code':text(r.get(42)) or 'Non renseigné','date':date_label,'neutral':0,'control':'','day':r.get(45),'hour':r.get(46),'week':week_label,'year':year,'extra':extras(r,d,week_label,serial)}
         if not facts:raise ValueError('BDD vide')
         if not lite:
             marker=dict(x.rows('Traitement KO',columns={23},max_row=3))

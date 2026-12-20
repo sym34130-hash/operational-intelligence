@@ -13,16 +13,21 @@ def flag(v):
 def decode(v):
  for a,b in [('%0A','\n'),('%0D','\r'),('%7C','|'),('%25','%')]:v=v.replace(a,b)
  return v
-def calc(v):
+_ACCENTS=str.maketrans('éèêàÉ','eeeaE')
+def calc(v,calendar=None):
  need(isinstance(v[29],str) and v[29].strip(' '),'Position non texte ou vide');k=v[29].strip(' ').upper();need(flag(v[44])==1,'AS différent de 1')
- d,h,b=map(flag,v[45:48]);need(b==d*h,'AV incohérent');aq=txt(v[42]).strip(' ').upper();cause=txt(v[43]).strip(' ').translate(str.maketrans('éèêàÉ','eeeaE')).upper() if aq!='OK' or not b else ''
+ d,h,b=map(flag,v[45:48]);need(b==d*h,'AV incohérent');aq=txt(v[42]).strip(' ').upper();cause=txt(v[43]).strip(' ').translate(_ACCENTS).upper() if aq!='OK' or not b else ''
  waiting=not aq and cause in ('','AUCUN');ok=int(b==1 and aq=='OK');need(txt(v[48])=='' if waiting else flag(v[48])==ok,'AW diverge du recalcul');need(all(isinstance(v[i],str) and v[i].strip(' ') for i in [5,9]),'Agence non texte')
  zone=dim(v[27]);excluded=' '.join(zone.replace('\xa0',' ').strip(' ').split()) in ('HORS ZONE','HORS ZONES')
  if excluded:return k,'hors_zone',None
  if waiting:return k,'attente',None
  period=['SANS DATE']*3
  if txt(v[37]).strip(' '):
-  serial=float(v[37]);need(61<=serial<2958465,'Date hors plage');day=datetime(1899,12,30)+timedelta(days=int(serial));y,w,_=day.isocalendar();period=[f'{day.year:04}',f'{day.year:04}-{day.month:02}',f'{y:04}-S{w:02}']
+  serial=float(v[37]);need(61<=serial<2958465,'Date hors plage');day_id=int(serial)
+  if calendar is not None and day_id in calendar:period=calendar[day_id]
+  else:
+   day=datetime(1899,12,30)+timedelta(days=day_id);y,w,_=day.isocalendar();period=[f'{day.year:04}',f'{day.year:04}-{day.month:02}',f'{y:04}-S{w:02}']
+   if calendar is not None and len(calendar)<4096:calendar[day_id]=period
  return k,'eligible',period+[dim(v[i]) for i in [5,28,31,32,27]]+[aq,cause,f'{d}{h}{b}{ok}']
 def audit(w,rows):
  ref={r[0]:r for r in rows};counts=Counter();seen=set();diff=Counter();last=0

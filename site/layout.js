@@ -88,10 +88,10 @@ function groups(view){
  if(liv){
   group('scores','Indicateurs','#content>.kpis, .cockpit-stage>.kpis,.net-overview>.kpis','.kpi');
   if(view==='home'){
-   group('priority','Points d’attention','.liv-attention-grid','*',['Évolution','Expéditeurs','Récurrence']);
+   group('priority','Mes priorités','.liv-attention-grid','*',['Évolution','Expéditeurs','Récurrence']);
    group('analysis','Principaux écarts','.ops-invest-grid','*',['Motifs des KO','Explorer les écarts']);
    group('follow','Suivi de la performance','.ops-follow-grid','*',['Évolution de l’OTIF','Ponctualité']);
-   group('queue','Traitement','.queue','button',['À qualifier','En attente']);
+   group('queue','Traitement','.queue','button',['À qualifier','Saisies non appliquées']);
   }
   if(view==='home-exec'){
    group('exec','Synthèse','.exec-grid','*',['OTIF final','Motifs des KO']);
@@ -112,7 +112,7 @@ function groups(view){
   group('scores','Indicateurs','#kpis','.kpi');
   if(view.startsWith('menu')){
    group('main','Analyses du cockpit','#cockpit','article.panel:not(#oi-linked)');
-   group('priority','Points d’attention','#priorityline .oi-brief-grid','*',['Évolution','Expéditeurs','Récurrence']);
+   group('priority','Mes priorités','#priorityline .oi-brief-grid','*',['Évolution','Expéditeurs','Récurrence']);
   }
   group('main','Blocs de la page','#detailgrid','.panel,.oi-diagnostic-group,#oi-structural');
   if(view==='diagnostic')all('#detailgrid .oi-diagnostic-group').forEach((n,i)=>group('family'+i,clean(n.querySelector('h2').textContent).replace(/^\d+/,''),'#detailgrid .oi-diagnostic-group:nth-of-type('+(i+1)+') .oi-diagnostic-inner','.panel'));
@@ -171,6 +171,7 @@ function sync(){
  if(!id||!bar)return;
  let btn=$('#arrange');
  if(!btn){btn=document.createElement('button');btn.id='arrange';btn.type='button';btn.textContent='Organiser';btn.setAttribute('aria-haspopup','dialog');btn.onclick=openEditor;bar.append(btn)}
+ window.OIDaily?.sync(id,bar,liv);
  const key=prefix+id;
  if(box.open){if(activeKey===key)return;box.close()}
  activeKey=key;

@@ -7,11 +7,11 @@ async function boot(id){
   send(id,'stage','Chargement du moteur Python local');
   importScripts('/runtime/pyodide.js');
   runtime=await loadPyodide({indexURL:new URL('/runtime/',self.location.origin).href,stdout:()=>{},stderr:()=>{}});
-  for(const name of ['factu_import.py','factu_views.py','browser_engine.py']){
+  await Promise.all(['factu_import.py','factu_views.py','browser_engine.py'].map(async name=>{
    const response=await fetch('/factu/'+name,{credentials:'same-origin',cache:'no-store'});
    if(!response.ok)throw Error('Moteur indisponible');
    runtime.FS.writeFile('/'+name,await response.text());
-  }
+  }));
   runtime.runPython('import sys\nsys.path.insert(0,"/")\nfrom browser_engine import import_local, query_local\nimport hashlib, zlib, struct, zipfile, uuid\nassert hashlib.sha256(b"test").hexdigest() == "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"');
   importFn=runtime.globals.get('import_local');queryFn=runtime.globals.get('query_local');
   runtime.FS.mkdir('/input');

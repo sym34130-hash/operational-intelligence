@@ -8,10 +8,10 @@ const login=()=>req('/api/login',{method:'POST',data:{password}});const cookie=r
 try{
  ck('Health check sans données',(await req('/healthz')).status===200);ck('Portail anonyme redirigé',(await req('/')).headers.location==='/login');
  for(const path of ['/factu/','/driver/','/liv/','/liv'])ck('Module anonyme '+path,(await req(path)).status===303);
- for(const path of ['/factu/worker.js','/factu/browser_engine.py','/runtime/pyodide.js','/session_cache.js','/layout.js','/portal.js','/factu/session.js','/liv/worker.js','/liv/session.js','/liv/dashboard.js','/liv/site2f.py','/liv/pyxlsb/reader.py'])ck('Ressource anonyme '+path,(await req(path)).status===401);
+ for(const path of ['/factu/worker.js','/factu/browser_engine.py','/runtime/pyodide.js','/session_cache.js','/layout.js','/daily.js','/portal.js','/factu/session.js','/liv/worker.js','/liv/session.js','/liv/dashboard.js','/liv/site2f.py','/liv/pyxlsb/reader.py'])ck('Ressource anonyme '+path,(await req(path)).status===401);
  let form=await req('/login');ck('Formulaire sans mot de passe serveur',form.status===200&&!form.body.includes(password));ck('Origine différente refusée',(await req('/api/login',{method:'POST',data:{password},headers:{Origin:'https://other.invalid'}})).status===403);ck('Mot de passe incorrect',(await req('/api/login',{method:'POST',data:{password:'invalid'}})).status===401);
  let a=await login(),b=await login(),ca=cookie(a),cb=cookie(b);ck('Sessions distinctes',a.status===200&&b.status===200&&ca!==cb);ck('Cookies sécurisés',/Secure; HttpOnly; SameSite=Strict/.test(a.headers['set-cookie'][0]));
- for(const path of ['/','/factu/','/driver/','/factu/worker.js','/factu/browser_engine.py','/session_cache.js','/layout.js','/portal.js','/factu/session.js','/liv/','/liv/worker.js','/liv/session.js','/liv/dashboard.js','/liv/site2f.py','/liv/pyxlsb/reader.py']){let r=await req(path,{cookie:ca});ck('Accès authentifié '+path,r.status===200&&!r.body.includes(password));}
+ for(const path of ['/','/factu/','/driver/','/factu/worker.js','/factu/browser_engine.py','/session_cache.js','/layout.js','/daily.js','/portal.js','/factu/session.js','/liv/','/liv/worker.js','/liv/session.js','/liv/dashboard.js','/liv/site2f.py','/liv/pyxlsb/reader.py']){let r=await req(path,{cookie:ca});ck('Accès authentifié '+path,r.status===200&&!r.body.includes(password));}
  ck('État de session privé',(await req('/api/session')).status===401);
  const state=async cookie=>req('/api/session',{cookie});
  const sa=await state(ca),a1=JSON.parse(sa.body),b1=JSON.parse((await state(cb)).body);

@@ -5,6 +5,8 @@ Reference test independently rebuilds source and compares V0.5, without pretendi
 from pathlib import Path
 import hashlib, json, time
 from collections import Counter
+from functools import lru_cache
+from operator import itemgetter
 from datetime import datetime,timedelta
 from decimal import Decimal,InvalidOperation
 import pyxlsb
@@ -37,47 +39,62 @@ def configure_groups(raw):
  need(len(groups)==len(entries),'Référentiel dupliqué')
  GROUPS=groups
 
-def group(v,k):
- ident,nm,town=map(groupnorm,(v[20],v[21],v[26]));geo=groupnorm(v[24])+'/'+locnorm(v[25])+'/'+town
+def _group(ident,nm,country,postcode,town):
+ ident,nm,town=map(groupnorm,(ident,nm,town));geo=groupnorm(country)+'/'+locnorm(postcode)+'/'+town
  name=GROUPS.get((ident,geo,nm))
  if name:return 'B:'+name,name+' - '+town
  if ident not in ('','000000','0'):return f'I:{len(ident)}:{ident}|{geo}',(nm or ident)+' - '+town
  if nm and town:return f'N:{len(nm)}:{nm}|{geo}',nm+' - '+town+' (sans code)'
+ return None
+
+def group(v,k,lookup=_group):
+ # Unidentified recipients must keep their own per-position key.
+ result=lookup(v[20],v[21],v[24],v[25],v[26])
+ if result is not None:return result
  return 'P:'+k,'Destinataire non identifie - '+k
 
-def sparse(w,s):
+def sparse(w,s,dense=0):
  with w.get_sheet(s) as sh:
   from fast_sparse import Worksheet,values
   if type(sh) is Worksheet:
-   yield from values(sh)
+   yield from values(sh,dense)
   else:
    for rr in sh.rows(sparse=True):
-    yield rr[0].r+1,{c.c+1:c.v for c in rr if c.v is not None}
+    if dense:
+     row=[None]*dense
+     for c in rr:
+      if c.c<dense:row[c.c]=c.v
+    else:row={c.c+1:c.v for c in rr if c.v is not None}
+    yield rr[0].r+1,row
 
 def source_rows(w,check_derived=False):
  """Native LIV selects last physical occurrence; do not fall back if latest excluded."""
  latest={};physical=0;last=1;header=None
- for rn,d in sparse(w,'BDDliv'):
+ # Reuse derived dates and recipient labels only for this import. Typed keys
+ # distinguish text, numbers and booleans. Never memoize identity fallbacks.
+ lookup=lru_cache(maxsize=16384,typed=True)(_group);calendar={}
+ for rn,d in sparse(w,'BDDliv',56):
   if rn==1:
-   header=[d.get(c) for c in range(1,51)];need(header==json.loads((ROOT/'source_headers.json').read_text()),'En-têtes LIV différents');continue
-  if not any(d.get(c) not in ('',None) for c in range(1,51)):
-   if check_derived:need(not any(d.get(c) not in ('',None) for c in range(51,57)),'Ancienne ligne dérivée')
+   header=d[:50];need(header==json.loads((ROOT/'source_headers.json').read_text()),'En-têtes LIV différents');continue
+  if d[29] in ('',None) and not any(x not in ('',None) for x in d[:50]):
+   if check_derived:need(not any(x not in ('',None) for x in d[50:56]),'Ancienne ligne dérivée')
    continue
-  v=[d.get(c) for c in range(1,51)];need(isinstance(v[29],str) and v[29].strip(' '),'Clé source non texte ou vide');k=v[29].strip(' ').upper()
+  v=d[:50];need(isinstance(v[29],str) and v[29].strip(' '),'Clé source non texte ou vide');k=v[29].strip(' ').upper()
   if check_derived and k in latest:need(latest[k][2][1]=='Doublon historique','Ancien doublon non marqué')
-  latest[k]=(rn,v,[d.get(c) for c in range(51,57)]);physical+=1;last=rn
+  latest[k]=(rn,v,d[50:56]);physical+=1;last=rn
  need(header is not None and physical>0,'BDD vide')
  rows=[];ko_raw={};derived={};counts=Counter({'hors_zone':0,'attente':0,'eligible':0});dups=physical-len(latest)
  for k,(rn,v,dv) in reversed(latest.items()): # dict preserves first insertion, so explicitly sort below
-  key,kind,data=calc(v);need(key==k,'Clé incohérente');counts[kind]+=1
+  key,kind,data=calc(v,calendar);need(key==k,'Clé incohérente');counts[kind]+=1
   if kind!='eligible':
    if check_derived:need(txt(dv[1])==('Hors zone' if kind=='hors_zone' else 'En attente') and all(x in ('',None) for x in dv[:1]+dv[2:]),'Statut exclu divergent')
    continue
-  yr,mo,wk,agency,trip,temp,offer,zone,aq,cause,flags=data;g,l=group(v,k)
+  yr,mo,wk,agency,trip,temp,offer,zone,aq,cause,flags=data;g,l=group(v,k,lookup)
   r=[k,yr,mo,wk,agency,trip,temp,offer,zone,aq,cause,str(rn),flags,txt(v[15]).strip(' ').upper(),txt(v[16]).strip(' '),txt(v[20]).strip(' ').upper(),txt(v[21]).strip(' '),g,l,txt(v[17]).strip(' ').upper()]
   rows.append(r)
   if flags[-1]=='0':ko_raw[k]=v
   if check_derived:derived[k]=dv
+ lookup.cache_clear()
  rows.sort(key=lambda r:int(r[11]),reverse=True)
  need(rows,'Aucune position éligible : restitution non disponible')
  return rows,ko_raw,derived,{k:v for k,v in counts.items() if v},physical,dups,last
@@ -147,8 +164,17 @@ def payload(rows,q,ap,cats,catalog,services,pending,counts,physical,stamp,sha,mo
  cols=[1,2,3,4,5,6,7,9,10,12,13,14,17,18,8,15,16,19]
  dictionaries=[];indices=[]
  for c in cols:
-  vals=sorted({r[c] for r in rows});dictionaries.append(vals);indices.append({v:i for i,v in enumerate(vals)})
- coded=[[idx[r[c]] for c,idx in zip(cols[:14],indices[:14])]+([r[0]] if r[12][-1]=='0' else [''])+[idx[r[c]] for c,idx in zip(cols[14:],indices[14:])] for r in rows]
+  vals=sorted(set(map(itemgetter(c),rows)));dictionaries.append(vals);indices.append({v:i for i,v in enumerate(vals)})
+ # Same projection, with each column's dictionary bound once.
+ (year,month,week,agency,trip,temp,offer,aq,cause,flags,sender_id,sender,
+  recipient_key,recipient,zone,dest_id,dest,department)=indices
+ coded=[
+  [year[v[1]],month[v[2]],week[v[3]],agency[v[4]],trip[v[5]],temp[v[6]],
+   offer[v[7]],aq[v[9]],cause[v[10]],flags[v[12]],sender_id[v[13]],sender[v[14]],
+   recipient_key[v[17]],recipient[v[18]],v[0] if v[12][-1]=='0' else '',
+   zone[v[8]],dest_id[v[15]],dest[v[16]],department[v[19]]]
+  for v in rows
+ ]
  return dict(dicts=dictionaries,rows=coded,qual=q,applied=ap,categories=cats,catalog=catalog,services=services,pending=pending,raw=counts,date=(datetime(1899,12,30)+timedelta(days=stamp)).isoformat(timespec='minutes'),sourceRows=physical,hash=sha,version=version,mode=mode,checks=0)
 
 def calculate_candidate(path,group_bytes):
