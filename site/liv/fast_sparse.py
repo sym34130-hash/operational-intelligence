@@ -16,12 +16,25 @@ _RUN=re.compile(rb'(?:[\x07\x02]\x0c.{12})+',re.DOTALL).match
 _UNPACK=struct.Struct('<BxI4xI').iter_unpack
 _BLOCK=262144
 
-def values(sh):
+# Common BDD run: RK in C then 27 SST cells in D:AD. Every type, length
+# and column is matched byte-for-byte before unpacking all indices together.
+# Any deviation, short read or unknown layout falls back to the generic reader.
+_SOURCE_BLOCK=re.compile(rb'\x02\x0c\x02\x00\x00\x00.{8}'+b''.join(
+    rb'\x07\x0c'+re.escape(P(c))+rb'.{8}' for c in range(3,30)),re.DOTALL).match
+_TEXT_IDS=struct.Struct('<'+'10xI'*27).unpack_from
+# Exact encodings of three non-cell metadata records (37, 2176, 38).
+_META=re.compile(rb'\x25\x06.{6}\x80\x08\x02.{2}\x26\x00',re.DOTALL).match
+
+def values(sh,dense=0):
     fp=sh._reader._fp
     fp.seek(sh._data_offset)
     read=fp.read; st=sh._stringtable; width=sh.dimension.c+sh.dimension.w
     if type(st) is StringTable:st=st._strings
     rn=-1; row=None
+    key=st.__getitem__ if st is not None else None
+    # Declared dense width bounds allocation even in unusually wide workbooks.
+    fast=bool(dense>=30 and width>=30 and key is not None)
+    column_offset=0 if dense else 1
     data=b'';at=0;limit=0
     while True:
         # Keep the header (up to 8 bytes) and common short records together.
@@ -29,20 +42,34 @@ def values(sh):
             data=data[at:]+read(_BLOCK);limit=len(data);at=0
             if not data:raise ValueError('Fin prématurée des données XLSB')
         rid=data[at]
+        if rid==37:
+            metadata=_META(data,at)
+            if metadata:
+                at=metadata.end()
+                continue
         if (rid==7 or rid==2) and at+14<=limit and data[at+1]==12:
             if row is None:raise ValueError('Cellule XLSB hors plage')
+            if rid==2 and fast:
+                sequence=_SOURCE_BLOCK(data,at)
+                if sequence:
+                    n=I(data,at+10)[0]
+                    v=float(n>>2) if n&2 else D(b'\0\0\0\0'+P(n&0xfffffffc))[0]
+                    row[2]=v/100 if n&1 else v
+                    row[3:30]=map(key,_TEXT_IDS(data,at+14))
+                    at=sequence.end()
+                    continue
             end=_RUN(data,at).end()
             for typ,c,n in _UNPACK(data[at:end]):
                 if c>=width:raise ValueError('Cellule XLSB hors plage')
                 if typ==7:
-                    row[c+1]=st[n] if st is not None else n
+                    v=st[n] if st is not None else n
                 else:
                     if n&2:
                         if n>=0x80000000:n-=0x100000000
                         v=float(n>>2)
                     else:v=D(b'\0\0\0\0'+P(n&0xfffffffc))[0]
                     if n&1:v/=100
-                    row[c+1]=v
+                if not dense or c<dense:row[c+column_offset]=v
             at=end
             continue
         at+=1;a=rid;shift=8
@@ -62,7 +89,7 @@ def values(sh):
             r=U(body)[0]
             if r!=rn:
                 if row is not None:yield rn+1,row
-                rn=r;row={}
+                rn=r;row=[None]*dense if dense else {}
         elif rid==b.SHEETDATA_END:
             if row is not None:yield rn+1,row
             return
@@ -82,5 +109,7 @@ def values(sh):
             elif rid==b.FORMULA_STRING:
                 length=U(body,8)[0];raw=body[12:12+length*2];v=raw.decode('utf-16',errors='replace') if len(raw)==length*2 else None
             else:continue
-            if v is not None:row[col]=v
+            if dense:
+                if col<=dense:row[col-1]=v
+            elif v is not None:row[col]=v
             else:row.pop(col,None)

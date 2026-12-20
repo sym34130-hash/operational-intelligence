@@ -4,9 +4,17 @@ No Excel macro execution, no formula evaluation by Excel, no network. Values are
 Unknown non-cell records skipped; unsupported cell layouts rejected.
 """
 import argparse, csv, collections, datetime as dt, hashlib, json, math, os, struct, subprocess, sys, tempfile, time, zipfile
+import re
 from pathlib import Path
 from xml.etree import ElementTree as ET
 U=struct.Struct('<I').unpack_from; I=struct.Struct('<i').unpack_from; D=struct.Struct('<d').unpack_from
+
+# A run starts on a proven BIFF12 record boundary and contains only complete
+# 12-byte shared-string or RK payloads. Cross-block and other records take
+# the general path below. Both paths preserve the original type and order.
+_SHORT_RUN = re.compile(rb'(?:[\x07\x02]\x0c.{12})+', re.DOTALL).match
+_SHORT_CELLS = struct.Struct('<BxI4xI').iter_unpack
+_PACK_U = struct.Struct('<I').pack
 
 def records(b):
     p=0; L=len(b)
@@ -64,7 +72,22 @@ class XLSB:
                 if L-p<6 and not eof:
                     more=f.read(block);b=b[p:]+more;p=0;L=len(b);eof=len(more)<block
                 if p>=L:break
-                t=b[p];p+=1
+                t=b[p]
+                if started and t in (7,2) and p+14<=L and b[p+1]==12:
+                    end=_SHORT_RUN(b,p).end()
+                    for kind,c,i in _SHORT_CELLS(b[p:end]):
+                        if columns is not None and c not in columns:continue
+                        if kind==7:
+                            v[c]=self.sst[i]
+                        else:
+                            if i&2:
+                                a=(i-0x100000000 if i>=0x80000000 else i)>>2
+                            else:
+                                a=D(b'\0'*4+_PACK_U(i&~3))[0]
+                            v[c]=a/100 if i&1 else a
+                    p=end
+                    continue
+                p+=1
                 if t&128:
                     t|=b[p]<<8;p+=1
                     if t&32768:raise ValueError('Record ID > 2 bytes')

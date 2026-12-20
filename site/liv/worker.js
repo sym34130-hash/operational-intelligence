@@ -9,7 +9,7 @@ async function boot(id){
   importScripts('/runtime/pyodide.js');
   runtime=await loadPyodide({indexURL:new URL('/runtime/',self.location.origin).href,stdout:()=>{},stderr:()=>{}});
   runtime.FS.mkdir('/liv_engine');runtime.FS.mkdir('/liv_engine/pyxlsb');
-  for(const name of modules){const r=await fetch('/liv/'+name,{credentials:'same-origin',cache:'no-store'});if(!r.ok)throw Error('Moteur Liv indisponible');runtime.FS.writeFile('/liv_engine/'+name,new Uint8Array(await r.arrayBuffer()));}
+  await Promise.all(modules.map(async name=>{const r=await fetch('/liv/'+name,{credentials:'same-origin',cache:'no-store'});if(!r.ok)throw Error('Moteur Liv indisponible');runtime.FS.writeFile('/liv_engine/'+name,new Uint8Array(await r.arrayBuffer()));}));
   runtime.runPython('import sys, json, hashlib, zipfile, struct, tempfile\nsys.path.insert(0,"/liv_engine")\nfrom site2f import calculate_candidate\nfrom group_reference import extract_reference\ndef import_liv():\n    cfg=extract_reference("/liv_input.xlsb")\n    return json.dumps(calculate_candidate("/liv_input.xlsb",cfg),ensure_ascii=True,separators=(",",":"))');
   calculate=runtime.globals.get('import_liv');
  })();return bootPromise;

@@ -8,7 +8,7 @@
  const status=s=>{$('livStatus').textContent=s;$('livStage').textContent=s;};
  function lock(v){busy=v;for(const id of ['livFile','livLoad','livClear','livCancel'])$(id).disabled=v;$('livImport').setAttribute('aria-busy',String(v));$('livProgress').hidden=!v;}
  function identify(a){
-  return a.name+' · '+a.payload.sourceRows.toLocaleString('fr-FR')+' lignes source · '+a.payload.date.replace('T',' à ');
+  return a.name+' · '+a.payload.sourceRows.toLocaleString('fr-FR')+' lignes · Calcul Excel le '+a.payload.date.replace('T',' à ');
  }
  function banner(label){
   $('livNotice').textContent=label+' · '+identify(active);

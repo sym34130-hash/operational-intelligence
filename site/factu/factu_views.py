@@ -12,9 +12,11 @@ def zone(dep):
     if re.fullmatch(r'FR(?:97[1-8]|98[4-9])',dep):return 'Outre-mer'
     if re.match(r'^[A-Z]{2}',dep) and not dep.startswith('FR'):return 'International'
     return 'À vérifier'
-def extras(r,d):
-    iso=d.isocalendar()
-    return (f'{iso.year}-S{iso.week:02d}',serial(r.get(38)),serial(r.get(34)),norm(r.get(24)),norm(r.get(20)),norm(r.get(21)),norm(r.get(26)),text(r.get(15)))
+def extras(r,d,week_label=None,as_date=serial):
+    if week_label is None:
+        iso=d.isocalendar()
+        week_label=f'{iso.year}-S{iso.week:02d}'
+    return (week_label,as_date(r.get(38)),as_date(r.get(34)),norm(r.get(24)),norm(r.get(20)),norm(r.get(21)),norm(r.get(26)),text(r.get(15)))
 def rate(n,d):return 100*n/d if d else None
 def rows(m):return [[k,*a] for k,a in sorted(m.items(),key=lambda x:(-x[1][0],x[0]))]
 def registry(x):
