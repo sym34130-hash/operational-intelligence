@@ -442,7 +442,7 @@ window.OIViewport=(()=>{
   if(liv){
    const line=agency.lastElementChild;
    line.classList.add('rc37-local');
-   if(local?.n)line.replaceChildren(el('span','','Agen (local)'),el('b','',count(localKO)+' KO'));
+   if(local?.n)line.replaceChildren(el('span','','Agen (local) · '),el('b','',count(localKO)+' KO'));
   }
   agency.setAttribute('aria-haspopup','dialog');
   agency.disabled=!top&&!localKO;
@@ -561,7 +561,7 @@ body #kpis:has(>.rc36-heading)>.kpi small,#livHost .rc36-heading+.cockpit-kpis .
 #rc36 .rc37-count,#livHost #rc36 .rc37-count{display:block;color:white;font:730 clamp(19px,1.55vw,25px)/1.2 system-ui;letter-spacing:-.025em;margin:0}
 #rc36 .rc37-context,#livHost #rc36 .rc37-context{display:block;font:500 11px/1.3 system-ui;color:#d7eae9;margin:1px 0 0}
 #rc36>button[data-info=agency]>strong,#livHost #rc36>button[data-info=agency]>strong{font-size:clamp(18px,1.4vw,24px)}
-#livHost #rc36 .rc37-local{display:flex;flex-flow:row wrap;align-items:baseline;column-gap:5px;width:100%;margin-top:0;border-top:1px solid #ffffff35;padding-top:5px}
+#livHost #rc36>button[data-info=agency]>.rc37-local{display:flex;flex-flow:row wrap;align-items:baseline;column-gap:5px;width:100%;margin-top:0;border-top:1px solid #ffffff35;padding-top:5px}
 #livHost #rc36 .rc37-local>span{font:650 12px/1.3 system-ui;color:#e5f3f1}
 #livHost #rc36 .rc37-local>b{font:730 clamp(18px,1.4vw,24px)/1.2 system-ui;color:white;margin:0}
 body #kpis:has(>.rc36-heading)>.kpi b,#livHost .rc36-heading+.cockpit-kpis .kpi .number{font-size:14px!important;font-weight:650!important;color:#d9eeec}
@@ -573,6 +573,9 @@ body #kpis:has(>.rc36-heading)>.kpi b,#livHost .rc36-heading+.cockpit-kpis .kpi 
  #rc36>button[data-info]>:first-child,#livHost #rc36>button[data-info]>:first-child{font-size:12px;min-height:0}
  #rc36>button[data-info=queue],#livHost #rc36>button[data-info=queue]{min-height:42px;padding-right:24px;align-items:center}
  #rc36>button[data-info=queue]>strong,#livHost #rc36>button[data-info=queue]>strong{font-size:23px}
+ #kpis .rc36-heading h2,#livHost .rc36-heading h2{font-size:14px}
+ .rc36-heading .day-range{font-size:11.5px}
+ .rc36-heading .day-period{font-size:11px;padding:3px 7px;min-height:25px}
  #rc36 .rc37-context,#livHost #rc36 .rc37-context{font-size:10px}
  #livHost #rc36 .rc37-local>b{font-size:17px}
 }
