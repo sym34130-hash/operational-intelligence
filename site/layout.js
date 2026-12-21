@@ -295,7 +295,14 @@ function updateDrag(){
  // Hover the actual destination card. Reflow immediately so the other cards move around it.
  const rects=item.group.nodes.map(n=>n.getBoundingClientRect());
  const candidate=rects.findIndex((r,i)=>{const h=items.find(k=>k.group===item.group&&k.id===i)?.hit.getBoundingClientRect();return i!==item.id&&h&&h.width>=12&&h.height>=12&&x>=h.left&&x<=h.right&&y>=h.top&&y<=h.bottom});
- if(candidate>=0)move(item,order.indexOf(candidate));
+ if(candidate>=0){
+  const prev=drag.lastMove;
+  // Reflow can put a different-sized card underneath a stationary pointer.
+  // Require a genuine new gesture/scroll before accepting another insertion.
+  if(!prev||Math.hypot(x-prev.x,y-prev.y)>=32||Math.abs(window.scrollY-prev.scroll)>=48){
+   move(item,order.indexOf(candidate));drag.lastMove={x,y,scroll:window.scrollY};
+  }
+ }
  ghost.style.left=Math.max(4,Math.min(innerWidth-ghost.offsetWidth-4,x+14))+'px';
  ghost.style.top=Math.max(4,Math.min(box.getBoundingClientRect().top-ghost.offsetHeight-5,y+14))+'px';
 }
@@ -305,7 +312,7 @@ function animateDrag(){
   scrollFrame=0;if(!drag?.started)return;
   const limit=Math.min(innerHeight,box.getBoundingClientRect().top);
   const y=drag.y,d=y<50?-Math.min(17,(50-y)/3):y>limit-50?Math.min(17,(y-(limit-50))/3):0;
-  if(d){window.scrollBy(0,d);positionItems();updateDrag()}
+  if(d){const before=window.scrollY;window.scrollBy(0,d);if(window.scrollY!==before){positionItems();updateDrag()}}
   scrollFrame=requestAnimationFrame(tick);
  };
  scrollFrame=requestAnimationFrame(tick);
