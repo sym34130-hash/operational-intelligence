@@ -446,7 +446,7 @@ window.OIViewport=(()=>{
   }
   agency.setAttribute('aria-haspopup','dialog');
   agency.disabled=!top&&!localKO;
-  agency.setAttribute('aria-label','Agence en tête · '+family+' · '+Array.from(agency.children,e=>e.textContent).join(' · '));
+  agency.setAttribute('aria-description',family+' · '+(liv?'Classement hors Agen':'Après neutralisation'));
   agency.onclick=()=>{
    const pane=detail(agency,'Agences avec le plus de KO');if(!pane)return;
    const {body,dialog}=pane;
