@@ -85,10 +85,11 @@ function groups(view){
   const labels=nodes.map((n,i)=>names[i]||(n.matches('.diag-bundle,.oi-diagnostic-group')?label(n,i).replace(/^\d+\s*·?\s*/,''):label(n,i)));
   result.push({key:key+'-'+nodes.length,title,host,nodes,labels});
  }
+ group('essentials','Mes priorités','#rc36','button',['OTIF final','Évolution','À qualifier','Premier motif','Agence']);
  if(liv){
   group('scores','Indicateurs','#content>.kpis, .cockpit-stage>.kpis,.net-overview>.kpis','.kpi');
   if(view==='home'){
-   group('priority','Mes priorités','.liv-attention-grid','*',['Évolution','Expéditeurs','Récurrence']);
+   group('priority','Autres analyses','.liv-attention-grid','*',['Expéditeurs','Récurrence']);
    group('analysis','Principaux écarts','.ops-invest-grid','*',['Motifs des KO','Explorer les écarts']);
    group('follow','Suivi de la performance','.ops-follow-grid','*',['Évolution de l’OTIF','Ponctualité']);
    group('queue','Traitement','.queue','button',['À qualifier','Saisies non appliquées']);
@@ -112,7 +113,7 @@ function groups(view){
   group('scores','Indicateurs','#kpis','.kpi');
   if(view.startsWith('menu')){
    group('main','Analyses du cockpit','#cockpit','article.panel:not(#oi-linked)');
-   group('priority','Mes priorités','#priorityline .oi-brief-grid','*',['Évolution','Expéditeurs','Récurrence']);
+   group('priority','Autres analyses','#priorityline .oi-brief-grid','*',['Expéditeurs','Récurrence']);
   }
   group('main','Blocs de la page','#detailgrid','.panel,.oi-diagnostic-group,#oi-structural');
   if(view==='diagnostic')all('#detailgrid .oi-diagnostic-group').forEach((n,i)=>group('family'+i,clean(n.querySelector('h2').textContent).replace(/^\d+/,''),'#detailgrid .oi-diagnostic-group:nth-of-type('+(i+1)+') .oi-diagnostic-inner','.panel'));
@@ -122,7 +123,12 @@ function groups(view){
  return result;
 }
 function sequence(g,saved){
- const list=saved[g.key],def=g.nodes.map((_,i)=>i);
+ let list=saved[g.key];
+ const def=g.nodes.map((_,i)=>i);
+ // In RC35, the trend card preceded these two cards in one sortable group.
+ if(g.key==='priority-2'&&!list&&Array.isArray(saved['priority-3'])){
+  list=saved['priority-3'].filter(i=>i===1||i===2).map(i=>i-1);
+ }
  return Array.isArray(list)&&list.length===def.length&&def.every(i=>list.includes(i))?list.slice():def;
 }
 let numbered=[],styled=[],activeKey='',draft,editor,drag,lastTouchDrop=-Infinity;
