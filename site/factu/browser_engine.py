@@ -267,6 +267,9 @@ def month_comparison(facts,filters,date_axis,start,end,current):
 def summarize(model,filters,axis='client',page=1,search='',qfilter='all',include_ko=True,date_axis='pickup',start='',end='',ko_context=None,insights=False):
     t=time.perf_counter(); facts=model['facts'];g=collections.defaultdict(lambda:[0,0,0]);monthly=collections.defaultdict(lambda:[0,0,0]); reasons=collections.defaultdict(lambda:[0,0]); controls=collections.Counter(); resp=collections.Counter();actions=collections.Counter(); pending=eligible=ok=neutral=matched=0; selected=[]; total=0
     senders=collections.Counter();recipients=collections.defaultdict(set);active_weeks=set()
+    # On the cockpit only, tally the same eligible positions and remaining KO
+    # as the agency ranking, independently of the selected chart axis.
+    agencies=collections.defaultdict(lambda:[0,0]) if insights else None
     fs=tuple((d,v) for d,v in filters.items() if v);date_filter=bool(start or end);needle=search.casefold()
     for k,f in facts.items():
         if (fs and any(f[d]!=v for d,v in fs)) or (date_filter and not in_dates(f,date_axis,start,end)):continue
@@ -274,7 +277,11 @@ def summarize(model,filters,axis='client',page=1,search='',qfilter='all',include
         if f['state']=='PENDING':pending+=1;continue
         eligible+=1; ok+=int(f['state']==1);neutral+=f['neutral'];ko_flag=int(f['state']==0); rem=ko_flag-f['neutral']
         for arr in (g[f[axis]],monthly[f['month']]):arr[0]+=1;arr[1]+=ko_flag;arr[2]+=rem
-        if insights:active_weeks.add(f['extra'][0])
+        if insights:
+            active_weeks.add(f['extra'][0])
+            agency=agencies[f['agency']]
+            agency[0]+=1
+            agency[1]+=rem
         if not ko_flag:continue
         if insights:
             week,_,_,_,did,dname,_,sid=f['extra']
@@ -292,6 +299,9 @@ def summarize(model,filters,axis='client',page=1,search='',qfilter='all',include
     result={'positions':total,'eligible':eligible,'pending':pending,'initial_ok':ok,'initial_ko':initial_ko,'neutral':neutral,'remaining':initial_ko-neutral,'initial_pct':100*ok/eligible if eligible else None,'final_pct':100*(ok+neutral)/eligible if eligible and not controls['INCOHÉRENT'] and not model.get('global',{}).get('incoherent',0) else None,'incoherent':controls['INCOHÉRENT'],'global_incoherent':model.get('global',{}).get('incoherent',controls['INCOHÉRENT']),'to_qualify':controls['À qualifier'],'qualified':controls['OK'],'ranked':ranked,'monthly':sorted(monthly.items()),'motifs':sorted(reasons.items(),key=lambda x:(-x[1][1],x[0])),'responsibilities':resp,'actions':actions,'ko_total':matched,'ko_rows':selected,'ko_page':page,'compute_ms':round(1000*(time.perf_counter()-t),2)}
     if insights:result['decision']=decision_insights(monthly,senders,recipients,active_weeks,result['remaining'],result['global_incoherent'] or result['incoherent'])
     if insights and eligible and not (result['global_incoherent'] or result['incoherent']):
+        if result['remaining']>0:
+            most=max(row[1] for row in agencies.values())
+            result['decision']['top_agencies']=[{'code':code,'n':n,'ko':ko} for code,(n,ko) in agencies.items() if ko==most]
         comparison=month_comparison(facts,filters,date_axis,start,end,result)
         if comparison:result['decision']['month_context']=comparison
     result['compute_ms']=round(1000*(time.perf_counter()-t),2)

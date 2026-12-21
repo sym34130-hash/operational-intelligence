@@ -10,7 +10,8 @@ function displayOrders(){
     if(!raw||raw.length>8192)continue;
     const groups=JSON.parse(raw),out={};
     for(const [name,order] of Object.entries(groups)){
-     const match=/^(?:scores|priority|analysis|follow|queue|exec|tasks|bottom|measures|main|net|map|detail|data|tools|family\d{1,2})-([1-9]\d?)$/.exec(name);
+     const cockpit=/\.(?:factu\.menu|liv\.home)(?:-exec)?$/.test(key);
+     const match=(cockpit&&/^essentials-(5)$/.exec(name))||/^(?:scores|priority|analysis|follow|queue|exec|tasks|bottom|measures|main|net|map|detail|data|tools|family\d{1,2})-([1-9]\d?)$/.exec(name);
      if(match&&Array.isArray(order)&&order.length===Number(match[1])&&order.every((v,i)=>Number.isInteger(v)&&order.includes(i)))out[name]=order;
     }
     if(Object.keys(out).length)safe.push([key,JSON.stringify(out)]);
