@@ -132,6 +132,9 @@ try:
   assert run("return [...document.querySelectorAll('.ao-custom')].some(x=>x.offsetWidth>0)")
  d.get(url+'/');click('#logout');wait.until(lambda _:d.current_url==url+'/login')
  assert run("return Object.keys(localStorage).filter(k=>k.startsWith('oi.display.')).length")==14
+ for scope in ('factu.menu','liv.home'):
+  assert run("return JSON.parse(localStorage.getItem('oi.display.v1.'+arguments[0]))['essentials-5'].join(',')",scope)=='1,0,2,3,4'
+ print('ORDERS_OK',browser,flush=True)
  print('PASS',browser)
 finally:
  d.quit();srv.shutdown()
