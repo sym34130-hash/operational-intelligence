@@ -385,7 +385,7 @@ window.OIViewport=(()=>{
   let lead=exec?null:root.querySelector('.day-lead');
   const band=el('div');band.id='rc36';band.setAttribute('role','group');band.setAttribute('aria-label','Indicateurs et accès aux détails');
   const noData=invalid?'À vérifier':'Aucun KO';
-  const otif=setCard(el('button'),'otif','OTIF final',invalid?'Non valide':rate(eligible-remaining,eligible),count(eligible)+(eligible===1?' éligible':' éligibles'));
+  const otif=setCard(el('button'),'otif','OTIF final',invalid?'Non valide':rate(eligible-remaining,eligible),count(eligible)+(eligible===1?' position éligible':' positions éligibles'));
   otif.setAttribute('aria-haspopup','dialog');
   otif.onclick=()=>{
    const pane=detail(otif,'Détail de l’OTIF final');if(!pane)return;
@@ -412,7 +412,7 @@ window.OIViewport=(()=>{
   const task=q||el('button');
   if(exec)task.onclick=config.openQueue;
   task.dataset.info='queue';
-  task.replaceChildren(el('small','','À qualifier'),el('strong','queue-count',count(queue)),el('span','',queue?'Voir les positions':'Aucune position'));
+  task.replaceChildren(el('small','','Positions à qualifier'),el('strong','queue-count',count(queue)),el('span','',queue?'Voir les positions':'Aucune position'));
   task.disabled=!queue;
   head.querySelector('.day-done')?.remove();
   if(exec&&config.motif?.ko&&!invalid){
@@ -421,17 +421,29 @@ window.OIViewport=(()=>{
    lead.append(el('span','',tie?'Motif en tête ex æquo':'Motif le plus fréquent'),el('strong','',name),el('span','',count(ko)+(ko===1?' KO initial':' KO initiaux')+' sur '+count(initialKO)));
    lead.onclick=config.openMotif;
   }
-  if(lead){lead.dataset.info='motif';lead.querySelector('b')?.remove()}
+  if(lead){
+   lead.dataset.info='motif';lead.querySelector('b')?.remove();
+   const label=lead.firstElementChild,volume=lead.lastElementChild;
+   if(label.textContent==='Motif le plus fréquent')label.textContent='Premier motif';
+   // Same text and count, two visual levels within the existing button.
+   const m=volume.textContent.match(/^(.*? KO(?: initiaux?| restants?)?)( sur .*)$/);
+   if(m)volume.replaceChildren(el('b','rc37-count',m[1]),el('span','rc37-context',m[2]));
+  }
   else{
    lead=setCard(el('button'),'motif','Premier motif',noData,invalid?'Données incohérentes':'Sur la sélection');
    lead.disabled=true;
   }
   const top=leaders[0],localKO=local?.ko||0;
   const family=liv?'KO initiaux':'KO restants';
-  const title=liv?'Agence n° 1 hors Agen':'Agence n° 1';
+  const title=liv?'Agence en tête hors Agen':'Agence en tête';
   const emptyAgency=liv&&config.networkN===0?'Hors sélection':noData;
   const agency=setCard(el('button'),'agency',title+(leaders.length>1?' · ex æquo':''),top?top.code+' · '+count(top.ko)+' KO':emptyAgency,
-   liv?(local?.n?'Agen · '+count(localKO)+' KO':'Agen hors sélection'):(top?'Après neutralisation':'Sur la sélection'));
+   liv?(local?.n?'Agen (local) · '+count(localKO)+' KO':'Agen hors sélection'):(top?'Après neutralisation':'Sur la sélection'));
+  if(liv){
+   const line=agency.lastElementChild;
+   line.classList.add('rc37-local');
+   if(local?.n)line.replaceChildren(el('span','','Agen (local)'),el('b','',count(localKO)+' KO'));
+  }
   agency.setAttribute('aria-haspopup','dialog');
   agency.disabled=!top&&!localKO;
   agency.setAttribute('aria-label','Agence en tête · '+family+' · '+Array.from(agency.children,e=>e.textContent).join(' · '));
@@ -538,6 +550,31 @@ body #kpis:has(>.rc36-heading)>.kpi small,#livHost .rc36-heading+.cockpit-kpis .
  #rc36>button[data-info]:enabled::after{top:12px;right:9px;width:5px;height:5px}
  body #kpis:has(>.rc36-heading)>.kpi,#livHost .rc36-heading+.cockpit-kpis>.kpi{padding:4px 9px!important}
  #priorityline .oi-brief-grid:has(>button:nth-child(2):last-child),#livHost .liv-attention-grid:has(>button:nth-child(2):last-child){grid-template-columns:1fr}
+}
+
+/* RC37: clearer reading hierarchy, existing cockpit actions unchanged. */
+#rc36>button[data-info],#livHost #rc36>button[data-info]{justify-content:flex-start;gap:6px;min-height:126px;padding:12px 12px 11px;background:#ffffff0f}
+#rc36>button[data-info]>:first-child,#livHost #rc36>button[data-info]>:first-child{font-size:13px;font-weight:720;min-height:17px}
+#rc36>button[data-info=queue],#livHost #rc36>button[data-info=queue]{border-color:#e8c183;background:#ffd68b16}
+#rc36>button[data-info=queue]>strong,#livHost #rc36>button[data-info=queue]>strong{font-size:clamp(28px,2.4vw,36px)}
+#rc36>button[data-info=motif]>strong,#livHost #rc36>button[data-info=motif]>strong{font-size:clamp(16px,1.3vw,20px);line-height:1.2}
+#rc36 .rc37-count,#livHost #rc36 .rc37-count{display:block;color:white;font:730 clamp(19px,1.55vw,25px)/1.2 system-ui;letter-spacing:-.025em;margin:0}
+#rc36 .rc37-context,#livHost #rc36 .rc37-context{display:block;font:500 11px/1.3 system-ui;color:#d7eae9;margin:1px 0 0}
+#rc36>button[data-info=agency]>strong,#livHost #rc36>button[data-info=agency]>strong{font-size:clamp(18px,1.4vw,24px)}
+#livHost #rc36 .rc37-local{display:flex;flex-flow:row wrap;align-items:baseline;column-gap:5px;width:100%;margin-top:0;border-top:1px solid #ffffff35;padding-top:5px}
+#livHost #rc36 .rc37-local>span{font:650 12px/1.3 system-ui;color:#e5f3f1}
+#livHost #rc36 .rc37-local>b{font:730 clamp(18px,1.4vw,24px)/1.2 system-ui;color:white;margin:0}
+body #kpis:has(>.rc36-heading)>.kpi b,#livHost .rc36-heading+.cockpit-kpis .kpi .number{font-size:14px!important;font-weight:650!important;color:#d9eeec}
+@media(max-width:1110px){
+ #rc36>button[data-info],#livHost #rc36>button[data-info]{min-height:96px;padding:9px 10px}
+}
+@media(max-width:690px){
+ #rc36>button[data-info],#livHost #rc36>button[data-info]{min-height:69px;padding:6px 8px;gap:3px}
+ #rc36>button[data-info]>:first-child,#livHost #rc36>button[data-info]>:first-child{font-size:12px;min-height:0}
+ #rc36>button[data-info=queue],#livHost #rc36>button[data-info=queue]{min-height:42px;padding-right:24px;align-items:center}
+ #rc36>button[data-info=queue]>strong,#livHost #rc36>button[data-info=queue]>strong{font-size:23px}
+ #rc36 .rc37-context,#livHost #rc36 .rc37-context{font-size:10px}
+ #livHost #rc36 .rc37-local>b{font-size:17px}
 }
 
 `;
